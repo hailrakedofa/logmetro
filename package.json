@@ -1,0 +1,15 @@
+{
+  "name": "logmetro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An offline, read-only transfer map for Ethereum transaction receipts",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node tools/build.cjs",
+    "check": "node tools/build.cjs --check",
+    "test": "node --test tests/receipt.test.cjs",
+    "test:reference": "node tests/reference.cjs",
+    "test:browser": "node tests/browser.cjs"
+  }
+}

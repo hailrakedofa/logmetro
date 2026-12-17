@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-@@SCRIPT_HASH@@'; style-src 'sha256-@@STYLE_HASH@@'; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Decode Ethereum receipt logs offline. Map ERC-20, ERC-721 and ERC-1155 transfers and inspect exact raw changes by address.">
+<title>Logmetro · Offline Ethereum transfer map</title>
+<link rel="icon" href="data:,">
+<style>@@STYLES@@</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 6.5V5a1 1 0 0 1 1-1h5l2 3h8a2 2 0 0 1 2 2v1M3 7v12h16l3-8H6l-3 8"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-trace" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V4a1 1 0 0 1 1-1h11"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="m7 4 12 8-12 8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.3A3 3 0 0 0 12 14m0 3h.01"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+</svg>
+<header>
+  <div class="wrap mast">
+    <div class="brand">
+      <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
+        <rect width="42" height="42" rx="10" fill="#ff633c"/>
+        <path d="M9 10v16a5 5 0 0 0 5 5h18M20 10v6a4 4 0 0 0 4 4h8" stroke="#16201f" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M9 20h5c4 0 6 2 6 6v5" stroke="#16201f" stroke-width="5" fill="none"/>
+        <g fill="#fff"><circle cx="9" cy="20" r="3"/><circle cx="20" cy="31" r="3"/><circle cx="32" cy="20" r="3"/></g>
+      </svg>
+      Logmetro
+    </div>
+    <span class="offline"><svg class="icon"><use href="#i-offline"/></svg>Offline receipt reader</span>
+    <div class="actions">
+      <button id="help" class="plain" aria-label="Reading guide"><svg class="icon"><use href="#i-help"/></svg><span>Guide</span></button>
+      <button id="export" class="outline" aria-label="Export report"><svg class="icon"><use href="#i-export"/></svg><span>Export</span></button>
+      <button id="open" class="accent"><svg class="icon"><use href="#i-open"/></svg>Open receipt</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="intro" aria-label="Receipt overview">
+    <div>
+      <div class="source"><span id="sourceLabel">Synthetic example</span><button id="reset" hidden>Clear &amp; load example</button></div>
+      <h1>Transfer map</h1>
+      <div class="summary"><span id="count"></span><button id="issues"></button></div>
+    </div>
+    <div class="prompt" id="tip">
+      <div><strong>Where did the other 50 units go?</strong><span>Follow the first two transfers through C.</span></div>
+      <button id="tryTrace">Trace C <svg class="icon"><use href="#i-arrow"/></svg></button>
+    </div>
+  </section>
+  <div class="layout">
+    <section id="atlas" tabindex="-1" class="panel atlas" aria-label="Map of reported transfers">
+      <div class="tools">
+        <button id="find"><svg class="icon"><use href="#i-trace"/></svg><span id="findLabel">Trace address</span></button>
+        <select id="asset" aria-label="Filter by token contract and layout"></select>
+        <button id="idFilter" hidden></button>
+        <button id="clear" class="plain" hidden>Reset filters</button>
+        <span id="visible" class="muted"></span>
+        <a id="jump" href="#inspect">Details ↓</a>
+      </div>
+      <div class="key" id="key" aria-label="Event layouts"></div>
+      <div id="chart"></div>
+      <div class="footmap" id="footmap">
+        <div id="guideLine">Select a station to trace its transfers.</div>
+        <div id="pager" hidden>
+          <button id="pageBack" aria-label="Previous page"><svg class="icon"><use href="#i-prev"/></svg></button>
+          <span id="pageCount"></span>
+          <button id="pageForward" aria-label="Next page"><svg class="icon"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <aside id="inspect" tabindex="-1" aria-label="Transfer details">
+      <section id="net" class="panel" aria-label="Address changes" hidden></section>
+      <section id="ticket" class="panel">
+        <div class="playbar">
+          <div id="pos" class="mono"></div>
+          <div class="actions">
+            <button id="prev" aria-label="Previous transfer" title="Previous transfer"><svg class="icon"><use href="#i-prev"/></svg></button>
+            <button id="play" aria-label="Play transfers" title="Play transfers"><svg class="icon"><use href="#i-play"/></svg></button>
+            <button id="next" aria-label="Next transfer" title="Next transfer"><svg class="icon"><use href="#i-next"/></svg></button>
+          </div>
+        </div>
+        <div id="detail"></div>
+        <a id="back" href="#atlas">Back to map ↑</a>
+      </section>
+    </aside>
+  </div>
+  <footer>
+    <span>Reported events only. Raw units, not balances. Token identity and receipt authenticity are not verified.</span>
+    <button id="meta">Receipt details <svg class="icon"><use href="#i-next"/></svg></button>
+  </footer>
+</main>
+
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <div class="dialogHead"><h2 id="importTitle">Open a receipt</h2><button data-close aria-label="Close import"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p>Paste one <code>eth_getTransactionReceipt</code> response or its result object. Use JSON with a <code>logs</code> array, not a transaction hash.</p>
+  <div id="drop">
+    <label for="input">Receipt JSON</label>
+    <textarea id="input" autofocus rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"status":"0x1","logs":[…]}'></textarea>
+    <button id="fileBtn" class="outline">Choose JSON file</button><span class="muted"> or drop one here · 2 MiB max</span>
+    <input type="file" accept=".json,application/json" id="file" hidden>
+  </div>
+  <p id="error" role="alert"></p>
+  <p class="muted">Processed on this device. Never paste keys, seed phrases or credentials.</p>
+  <div class="dialogActions"><button id="demo" class="plain">Load example</button><button class="primary" id="mapBtn">Map transfers <svg class="icon"><use href="#i-arrow"/></svg></button></div>
+</dialog>
+
+<dialog id="findDialog" aria-labelledby="findTitle">
+  <div class="dialogHead"><h2 id="findTitle">Trace an address</h2><button data-close aria-label="Close address search"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p>Choose a sender or recipient. Tracing starts across all tokens.</p>
+  <input id="query" type="search" aria-label="Station or address" autofocus autocomplete="off" placeholder="Station letter or part of 0x…">
+  <div id="matches"></div>
+</dialog>
+
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+  <div class="dialogHead"><h2 id="exportTitle">Export report</h2><button data-close aria-label="Close export"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p id="scope"></p>
+  <button class="exportOption" id="downloadNotes"><strong>Route notes · TXT</strong><span>Uses station letters and token labels instead of addresses and hashes.</span></button>
+  <p class="warn">Not anonymous: amounts, token IDs and order can still identify the receipt.</p>
+  <button class="exportOption" id="downloadJson"><strong>Decoded report · JSON</strong><span>Includes full addresses, hashes if present, operator, exact quantities and skipped logs. Keep this file private.</span></button>
+  <button class="plain" id="downloadExample">Save example input · JSON</button>
+</dialog>
+
+<dialog id="info" aria-labelledby="heading">
+  <div class="dialogHead"><h2 id="heading"></h2><button data-close aria-label="Close details"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div id="infoBody"></div>
+</dialog>
+<template id="guide">
+  <p>Open a single Ethereum or EVM receipt from a trusted provider. The map works offline and does not look up a transaction hash.</p>
+  <h3>Read top to bottom</h3>
+  <p>Each row is one decoded item. Follow the arrow from a hollow station to a filled one. Letters identify addresses; T1, T2 and so on identify emitting contracts within this receipt. Ø is the zero address, not an ordinary account.</p>
+  <p><code>#35.2</code> means the second item of log 35. <code>L3</code> means the third input entry if no log index was supplied. Large values can be shortened on the map; select a row to see every digit.</p>
+  <h3>Follow one station</h3>
+  <p>Select a station or search for an address. Incoming minus outgoing is calculated separately for each layout, contract and token ID. Self-transfers count on both sides. Filtering by token narrows the totals. Select a station on the map to keep those filters. Searching for a new address resets them.</p>
+  <h3>Follow one token ID</h3>
+  <p>Select an ERC-721 or ERC-1155 row, then follow its ID. The map keeps only that ID on the same contract and layout. Remove the ID chip to restore the rest of the collection.</p>
+  <h3>Know the limits</h3>
+  <p>Matching a Transfer, TransferSingle or TransferBatch event layout does not prove that a contract followed the standard or that assets moved. Logs may be forged, omitted or incomplete. Unknown, malformed and removed entries are listed as skipped.</p>
+  <p>No native ETH, gas, calls, allowances, prices or token decimals. No network, wallet or saved history. Up to 2 MiB, 2,000 logs and 4,096 displayed items per receipt.</p>
+</template>
+<div id="notice" role="status" aria-live="polite"></div>
+<noscript>Enable JavaScript locally to decode receipts. This file does not make network requests.</noscript>
+<script>@@SCRIPT@@</script>
+</body>
+</html>

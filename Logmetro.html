@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-GMDDSk3NUfRG+Vz2xzCWR6Mlbt3ArBQTfcuM/sK6Qnw='; style-src 'sha256-kv9i2fLKRAyRH3wYo9rGa2YhRQn1mAq1rTuSlfjphYw='; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Decode Ethereum receipt logs offline. Map ERC-20, ERC-721 and ERC-1155 transfers and inspect exact raw changes by address.">
+<title>Logmetro · Offline Ethereum transfer map</title>
+<link rel="icon" href="data:,">
+<style>:root {
+  color-scheme: light;
+  --ink:#17221f; --quiet:#57615f; --paper:#f5f4ee; --line:#d8ddd7; --surface:#fff;
+  --fire:#ff693e; --rust:#b3310c; --font:Inter,"Helvetica Neue",Arial,sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --pad:clamp(18px,4.5vw,80px);
+  font: 16px/1.45 var(--font); color:var(--ink); background:var(--paper);
+}
+* { box-sizing:border-box }
+body,h1,h2,h3,p { margin:0 }
+[hidden] { display:none!important }
+button,select,textarea,input { color:inherit; font:inherit }
+button,select,a { -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+button,select,.link {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  padding:0 14px; min-height:40px; border:1px solid var(--line); border-radius:8px;
+  background:var(--surface); cursor:pointer; font-size:14px; font-weight:600; line-height:1.25;
+}
+button:hover:not(:disabled),select:hover { background:#edf1ed; border-color:#acb8b2 }
+button:disabled,select:disabled { opacity:.46; cursor:default }
+:focus-visible { outline:3px solid #0776ca; outline-offset:3px }
+button:active:not(:disabled) { transform:translateY(1px) }
+.plain { background:transparent; border-color:transparent; padding-inline:8px }
+button.primary { background:var(--ink); color:white; border-color:var(--ink) }
+button.primary:hover { background:#34463f }
+.sprite { display:none }
+.icon { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round; flex:none }
+.mono,code,.source,.label,.controltag,.tag,.mapnum { font-family:var(--mono) }
+.muted { color:var(--quiet); font-size:13px }
+.wrap { width:100%; max-width:1512px; padding-inline:var(--pad); margin:auto }
+header { background:#16211e; color:#fff }
+.mast,.brand,.offline,.actions,.intro,.summary,.source,.prompt,.tools,.key,.footmap,.playbar,.layoutTag,
+.dialogHead,.dialogActions,footer,.pair,.rowHead,#pager,.stationHeader,.searchResult { display:flex; align-items:center }
+.mast { min-height:80px; gap:24px }
+.brand { font-size:29px; font-weight:750; letter-spacing:-1.55px; line-height:1; gap:11px }
+.offline { padding-left:24px; border-left:1px solid #51605b; color:#d1dbd5; font-size:14px; gap:8px }
+.offline .icon { width:16px }
+.actions { gap:10px }
+.mast .actions { margin-left:auto }
+.mast button { background:transparent; color:#fff; min-height:42px; border-color:#64706b }
+.mast button.plain { border-color:transparent; padding-inline:11px }
+.mast button:hover:not(:disabled) { background:#2e3d37 }
+.mast button.accent { background:#ff784e; color:#101916; border-color:transparent; padding-inline:18px }
+.mast button.accent:hover:not(:disabled) { background:#ff926e }
+.mast button:focus-visible { outline-color:#fff }
+.intro { padding:32px 0 26px; gap:26px; justify-content:space-between }
+.source { font-size:12px; text-transform:uppercase; font-weight:700; letter-spacing:1.15px; gap:14px; flex-wrap:wrap; color:var(--quiet) }
+#sourceLabel { display:inline-flex; align-items:center; gap:8px }
+#sourceLabel:before { content:''; display:block; width:9px; height:9px; background:var(--rust); transform:rotate(45deg) }
+#sourceLabel.real:before { background:#00745b; border-radius:50% }
+#reset,#issues,#meta { padding:0; min-height:24px; font:600 14px var(--font); border:none; background:none; text-underline-offset:3px }
+#reset,#meta { color:var(--quiet); text-decoration:underline }
+#issues { color:var(--rust); text-decoration:underline }
+#issues:hover,#reset:hover,#meta:hover { background:none; color:var(--ink) }
+h1 { font-weight:720; font-size:clamp(38px,4vw,60px); line-height:1.03; letter-spacing:-.055em; margin:9px 0 10px }
+.summary { flex-wrap:wrap; gap:2px 12px; font-size:15px; color:var(--quiet) }
+#issues { border-radius:0; border-left:1px solid #b3bab3; padding-left:12px; min-height:15px }
+.prompt { gap:24px; padding:16px 0 16px 20px; margin-top:16px; border-left:3px solid #d5d8cc }
+.prompt strong { font-size:16px; letter-spacing:-.3px; display:block }
+.prompt span { font-size:14px; color:var(--quiet) }
+.prompt button { white-space:nowrap; border-color:#65716b; background:none; border-radius:30px }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(318px,28vw,412px); gap:22px; align-items:start }
+.panel { min-width:0; background:#fff; border:1px solid #ced4ce; border-radius:16px; box-shadow:0 2px 2px #0c312108 }
+.tools { gap:9px; padding:18px 20px 8px; flex-wrap:wrap }
+.tools select { padding-left:10px; max-width:100%; min-width:125px; background:#fff }
+.tools #find { padding-inline:12px }
+#find.active { background:#16211e; color:#fff }
+#visible { margin-left:auto; font-variant-numeric:tabular-nums }
+#jump { display:none; color:var(--ink); font-size:14px; text-underline-offset:3px; margin-left:auto }
+.key { gap:20px; padding:6px 21px 13px; flex-wrap:wrap }
+.layoutTag { gap:7px; font-size:12px; color:var(--quiet); font-weight:600 }
+.mark { width:17px; height:6px; background:var(--route); border-radius:1px; display:inline-block }
+.l20 { --route:#e65023; --tint:#fff1e9; --strong:#ac320d }
+.l721 { --route:#7151d8; --tint:#f1ecff; --strong:#5835b9 }
+.l1155 { --route:#008b78; --tint:#e4f6f1; --strong:#006251 }
+#chart { --left:80px; --right:143px; border-block:1px solid var(--line); position:relative }
+.chartHead,.route { display:grid; grid-template-columns:var(--left) minmax(0,1fr) var(--right); align-items:center; width:100% }
+.chartHead { background:#f9faf6; min-height:72px }
+.chartHead .label { padding-left:21px }
+.chartHead .label:last-child { padding:0 21px 0 0; text-align:right }
+.label { font-size:11px; font-weight:600; color:var(--quiet); letter-spacing:.8px; text-transform:uppercase }
+.stations { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); padding-block:6px }
+.stations button { min-width:0; border-radius:8px; padding:5px 1px; flex-direction:column; gap:4px; border:0; background:transparent; font:12px var(--mono); color:var(--quiet) }
+.stations button:hover { background:#e4e7df }
+.roundel { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:999px; width:30px; height:30px; color:#fff; background:var(--ink); font:700 15px/1 var(--font); letter-spacing:-.03em }
+.roundel.long { font-size:11px }
+.stations button[aria-pressed=true] .roundel { color:#121611; background:#ff8057; box-shadow:0 0 0 2px #17221f }
+.route { grid-template-rows:minmax(0,1fr); padding:0; gap:0; border:0; border-top:1px solid #e6e9e4; border-radius:0; background:#fff; height:56px; text-align:left; font-weight:500 }
+.route:hover:not(:disabled) { background:#f6f8f5; border-color:#dde4db }
+.route[aria-pressed=true],.route[aria-pressed=true]:hover { background:var(--tint); box-shadow:inset 4px 0 var(--route) }
+.route:focus-visible { position:relative; outline-offset:-3px; z-index:2 }
+.mapnum { font-size:13px; color:var(--quiet); white-space:nowrap; padding-left:21px }
+.rail { height:100%; min-height:0; position:relative; display:block; min-width:0; background:radial-gradient(#64786922 .8px,transparent 1px) center/12px 12px }
+.rail svg { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible }
+.compact { display:none }
+.amount { display:flex; flex-direction:column; align-items:flex-end; padding-right:21px; min-width:0 }
+.amount b { font-size:17px; font-variant-numeric:tabular-nums; font-weight:700; letter-spacing:-.35px; line-height:1.15 }
+.amount small { color:var(--strong); font:600 11.5px/1.35 var(--mono); margin-top:2px; white-space:nowrap }
+.footmap { justify-content:space-between; padding:10px 20px; gap:8px; min-height:50px; font-size:13px; color:var(--quiet) }
+#pager { gap:6px; white-space:nowrap }
+#pager button { padding:0; min-width:34px; min-height:34px }
+#inspect { min-width:0; scroll-margin-top:16px; display:grid; gap:16px }
+#ticket,#net { overflow:hidden }
+.playbar { color:#fff; background:var(--ink); padding:12px 19px; justify-content:space-between; gap:6px }
+.playbar .mono { font-size:12px; font-weight:600; letter-spacing:.65px; text-transform:uppercase }
+.playbar .actions { gap:5px }
+.playbar button { background:transparent; color:#fff; border-color:#50645b; border-radius:50%; width:35px; min-height:35px; padding:0 }
+.playbar #play { color:var(--ink); background:#fff; border-color:#fff }
+.playbar button:hover:not(:disabled) { background:#466357 }
+.playbar #play:hover:not(:disabled) { background:#d3e4dc }
+.playbar button:focus-visible { outline-color:#ffb199 }
+.ticketTop { overflow-wrap:anywhere; padding:23px 22px 19px; background:var(--tint); border-bottom:1px dashed #74847d80; position:relative }
+.ticketTop .layoutTag { color:var(--strong); font:700 13px/1.4 var(--mono); letter-spacing:.1px; flex-wrap:wrap }
+.ticketTop .layoutTag .mark { height:8px; width:22px }
+.big { font-size:clamp(38px,3.7vw,58px); font-weight:700; line-height:1.05; letter-spacing:-.055em; margin:11px 0 4px; overflow-wrap:anywhere }
+.big.large { font-size:23px; line-height:1.2; font-family:var(--mono); letter-spacing:-.6px; user-select:all }
+.ticketBody { padding:21px 22px 16px }
+.entry { position:relative; display:flex; gap:12px; align-items:flex-start; padding-bottom:23px; min-width:0 }
+.entry:last-child { padding-bottom:0 }
+.entry .roundel { width:32px; height:32px; margin-top:4px }
+.entry button.roundel { position:relative; z-index:1; min-height:32px; border:0; padding:0 }
+.entry button.roundel:hover { background:var(--strong) }
+#idFilter { border-radius:22px; font-family:var(--mono); font-size:13px; background:#e9eeea }
+#idFilter .icon { width:14px }
+.follow { width:100% }
+#back { display:none }
+.entry.connected:before { content:''; z-index:0; position:absolute; left:14px; width:4px; background:var(--route); top:36px; bottom:-5px }
+.entry .addressText { min-width:0; flex:1 }
+.addressText code,.exact,.searchResult code { display:block; font-size:13px; line-height:1.4; overflow-wrap:anywhere; user-select:all }
+.addressText .hex { max-width:22ch }
+.addressText .label { display:block; margin-bottom:3px }
+.copy { padding:0; min-height:34px; width:33px; flex:none; border:none; color:var(--quiet); background:transparent }
+.copy .icon { width:17px }
+.ticketMeta { border-top:1px solid var(--line); padding:16px 22px 20px }
+.ticketMeta .entry { padding-bottom:12px }
+.ticketMeta .entry:last-child { padding-bottom:0 }
+.footnote { color:var(--quiet); font-size:13px; overflow-wrap:anywhere; margin-top:7px }
+#net>.entry { padding-bottom:0 }
+#net { padding:18px 20px; border-color:#b6c0b8 }
+.stationHeader { gap:10px; margin-bottom:10px }
+.stationHeader h2 { font-size:21px; margin:0; letter-spacing:-.7px }
+.stationHeader button { margin-left:auto }
+.stats { margin-top:12px; max-height:282px; overflow-y:auto; overscroll-behavior:contain }
+.netRow { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.netRow .layoutTag { flex-wrap:wrap; color:var(--strong) }
+.netRow strong { display:block; font-size:30px; line-height:1.12; letter-spacing:-.04em; margin:6px 0 5px }
+.netRow strong.long { font:700 17px/1.28 var(--mono) }
+.netRow p { font:13px/1.45 var(--mono) }
+.netRow .exact { margin-top:4px }
+footer { font-size:13px; gap:12px; justify-content:space-between; padding:22px 0 36px; color:var(--quiet) }
+#meta { white-space:nowrap; gap:2px; font-size:13px }
+#meta .icon { width:15px }
+.empty { padding:38px 22px; text-align:left; color:var(--quiet); line-height:1.55 }
+.empty h2 { color:var(--ink); font-size:24px; margin:0 0 8px }
+.empty button { margin-top:14px }
+dialog { border:0; border-radius:18px; padding:26px; color:var(--ink); width:min(560px,calc(100% - 28px)); max-height:88vh; background:white; box-shadow:0 20px 80px #111b1540; overflow-wrap:anywhere }
+dialog::backdrop { background:#0a1513aa }
+.dialogHead,.dialogActions { gap:12px; justify-content:space-between }
+.dialogHead button { width:36px; min-height:36px; padding:0; flex:none }
+h2 { font-size:28px; margin:0; line-height:1.1; letter-spacing:-1px }
+h3 { font-size:17px; margin-top:20px; line-height:1.3; letter-spacing:-.3px }
+dialog p { margin:12px 0; line-height:1.5; font-size:15px }
+dialog code { font-size:14px }
+dialog label { font-size:14px; font-weight:600 }
+textarea,input[type=search] { display:block; border:1px solid #b9c4bb; border-radius:9px; width:100%; padding:13px; background:#f8faf6 }
+textarea { font:14px/1.45 var(--mono); resize:vertical; margin:6px 0 12px; min-height:100px }
+#drop { padding-block:6px }
+#drop.over { outline:2px dashed #06745e; outline-offset:4px }
+#fileBtn { padding-inline:10px; margin-right:5px }
+#error,.warn { font-size:14px; color:var(--rust); line-height:1.5 }
+#error:empty { margin:0 }
+.dialogActions { margin-top:20px }
+#matches { margin-top:14px; max-height:50vh; overflow:auto; padding:4px }
+.searchResult { gap:13px; width:100%; border:none; border-bottom:1px solid var(--line); padding:12px 4px; border-radius:0; text-align:left; justify-content:flex-start }
+.searchResult code { min-width:0; user-select:auto; font-weight:400 }
+.exportOption { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; text-align:left; padding:14px; font-weight:400; line-height:1.4 }
+.exportOption strong { font-size:16px }
+#downloadExample { margin-top:12px }
+#infoBody .entry { padding-bottom:12px }
+.problem { display:grid; grid-template-columns:72px 1fr; gap:8px; padding:10px 0; border-top:1px solid var(--line); font-size:14px }
+.problem code { overflow-wrap:anywhere }
+#notice { position:fixed; z-index:3; bottom:22px; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; color:#fff; background:var(--ink); font-size:14px; border-radius:8px; padding:11px 18px; pointer-events:none }
+#notice:empty { display:none }
+@media(max-width:1180px) {
+  :root { --pad:3vw }
+  .layout { gap:16px }
+  #chart { --left:68px; --right:124px }
+  .mapnum,.chartHead .label { padding-left:15px }
+  .amount,.chartHead .label:last-child { padding-right:15px }
+  .prompt { gap:14px }
+}
+@media(max-width:960px) {
+  .layout { grid-template-columns:1fr }
+  #inspect { grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); align-items:start }
+  #jump { display:block }
+  #back { display:block; padding:12px 20px; border-top:1px solid var(--line); color:var(--ink); text-underline-offset:3px; font-size:14px }
+  .intro { gap:16px; padding:24px 0 }
+  .prompt { flex-direction:column; align-items:flex-start; gap:8px; padding:0 0 0 14px; margin:0 }
+  .offline { display:none }
+  .ticketBody { display:flex; flex-wrap:wrap; gap:12px 28px }
+  .ticketBody .entry { padding-bottom:0; flex:1 1 252px }
+  .entry.connected:before { display:none }
+  .mapnum { padding-left:18px }
+}
+@media(max-width:680px) {
+  :root { --pad:14px }
+  .mast { min-height:68px; gap:6px }
+  .mast .actions { gap:6px }
+  .brand { font-size:24px; gap:7px; letter-spacing:-1.25px }
+  .brand>svg { width:33px; height:33px }
+  .mast button,.mast button.plain { padding:0; width:38px; min-height:38px; gap:5px; font-size:13px }
+  .mast button span { display:none }
+  .mast button.accent { padding:0 11px; width:auto }
+  .intro { display:block; padding:22px 2px 16px }
+  h1 { font-size:40px; margin:7px 0 }
+  .summary { font-size:14px }
+  .source { font-size:11px }
+  .prompt { margin-top:14px; flex-direction:row; justify-content:space-between; align-items:center; padding:8px 0 8px 10px }
+  .prompt strong { font-size:14px }
+  .prompt span { display:none }
+  .prompt button { min-height:36px; padding-inline:10px; font-size:13px; gap:3px }
+  .panel { border-radius:13px }
+  .tools { gap:6px; padding:12px 12px 4px }
+  .tools button,.tools select { font-size:13px; padding:0 6px; min-height:38px; min-width:0 }
+  .tools #find { padding-inline:8px; gap:4px }
+  .tools #find .icon { width:15px }
+  #visible { display:none }
+  #jump { font-size:13px; margin-left:3px; min-height:28px; line-height:28px }
+  .key { gap:14px; padding:8px 13px 12px }
+  .layoutTag { font-size:11px; gap:5px }
+  .mark { width:12px; height:5px }
+  #chart { --left:58px; --right:111px }
+  .chartHead { min-height:53px }
+  .chartHead .label { padding-left:12px; font-size:10px; letter-spacing:.3px }
+  .chartHead .label:last-child { padding-right:12px }
+  .stations { padding-block:7px }
+  .stations button { padding:3px 0; min-height:34px }
+  .stations button>span:last-child { display:none }
+  .stations .roundel { width:25px; height:25px; font-size:13px }
+  .stations .roundel.long { font-size:10px }
+  .amount { padding-right:12px }
+  .amount b { font-size:16px }
+  .amount small { font-size:11px }
+  .mapnum { padding-left:12px; font-size:11.5px }
+  .footmap { padding:9px 12px; font-size:12px; flex-wrap:wrap }
+  .footmap:has(#pager:not([hidden])) #guideLine { display:none }
+  #pager { margin:auto }
+  #pager button { width:42px; min-height:38px }
+  .route { height:50px }
+  footer { flex-direction:column; align-items:flex-start; padding:15px 4px 24px; gap:8px }
+  dialog { padding:18px }
+  dialog input,dialog textarea { font-size:16px }
+  .dialogActions { flex-wrap:wrap; gap:6px }
+  .dialogActions button { font-size:13px; padding-inline:8px }
+  .dialogActions .primary { padding-inline:12px }
+}
+@media(max-width:470px) {
+  .rail { display:none }
+  .compact { display:flex; padding-inline:4px; align-items:center; justify-content:space-between; gap:4px }
+  .compact .roundel { width:25px; height:25px; font-size:13px; color:var(--ink); background:white; border:2px solid var(--route) }
+  .compact .roundel:last-child { background:var(--strong); color:#fff; border-color:var(--strong) }
+  .compact .roundel.long { font-size:10px }
+  .compact .connector { flex:1; height:4px; border-radius:2px; background:var(--route); position:relative; margin-right:3px }
+  .compact .connector:after { content:''; border:5px solid transparent; border-left:8px solid var(--route); position:absolute; right:-9px; top:-3px }
+  .stations { display:flex; flex-wrap:wrap; gap:2px; justify-content:center }
+  .stations button { min-width:26px }
+  .tools { padding-inline:10px }
+  .tools select { flex:1; min-width:130px; max-width:165px }
+  #jump { margin-left:auto }
+}
+@media(max-width:395px) {
+  .mast .actions { gap:3px }
+  .mast button,.mast button.plain { width:34px; min-height:36px }
+  .mast .accent svg { display:none }
+  .brand { font-size:22px }
+  .brand>svg { width:29px; height:29px }
+  #chart { --left:52px; --right:101px }
+  .mapnum { padding-left:8px; font-size:11px }
+  .amount,.chartHead .label:last-child { padding-right:8px }
+  .amount small { font-size:10px }
+  .ticketTop,.ticketBody,.ticketMeta { padding-inline:16px }
+  .key { gap:10px }
+  .playbar { padding-inline:14px }
+}
+@media(max-width:345px) {
+  :root { --pad:9px }
+  .mast { gap:0 }
+  .mast .brand { gap:4px; font-size:21px }
+  .mast button.accent { padding-inline:6px }
+  .prompt strong,.summary { font-size:13px }
+  .layoutTag { font-size:11px }
+  .entry { gap:7px }
+  .tools select { min-width:130px; font-size:12px }
+}
+@media(prefers-reduced-motion:reduce) {
+  button:active:not(:disabled) { transform:none }
+}
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 6.5V5a1 1 0 0 1 1-1h5l2 3h8a2 2 0 0 1 2 2v1M3 7v12h16l3-8H6l-3 8"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-trace" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V4a1 1 0 0 1 1-1h11"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="m7 4 12 8-12 8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.3A3 3 0 0 0 12 14m0 3h.01"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+</svg>
+<header>
+  <div class="wrap mast">
+    <div class="brand">
+      <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
+        <rect width="42" height="42" rx="10" fill="#ff633c"/>
+        <path d="M9 10v16a5 5 0 0 0 5 5h18M20 10v6a4 4 0 0 0 4 4h8" stroke="#16201f" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M9 20h5c4 0 6 2 6 6v5" stroke="#16201f" stroke-width="5" fill="none"/>
+        <g fill="#fff"><circle cx="9" cy="20" r="3"/><circle cx="20" cy="31" r="3"/><circle cx="32" cy="20" r="3"/></g>
+      </svg>
+      Logmetro
+    </div>
+    <span class="offline"><svg class="icon"><use href="#i-offline"/></svg>Offline receipt reader</span>
+    <div class="actions">
+      <button id="help" class="plain" aria-label="Reading guide"><svg class="icon"><use href="#i-help"/></svg><span>Guide</span></button>
+      <button id="export" class="outline" aria-label="Export report"><svg class="icon"><use href="#i-export"/></svg><span>Export</span></button>
+      <button id="open" class="accent"><svg class="icon"><use href="#i-open"/></svg>Open receipt</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="intro" aria-label="Receipt overview">
+    <div>
+      <div class="source"><span id="sourceLabel">Synthetic example</span><button id="reset" hidden>Clear &amp; load example</button></div>
+      <h1>Transfer map</h1>
+      <div class="summary"><span id="count"></span><button id="issues"></button></div>
+    </div>
+    <div class="prompt" id="tip">
+      <div><strong>Where did the other 50 units go?</strong><span>Follow the first two transfers through C.</span></div>
+      <button id="tryTrace">Trace C <svg class="icon"><use href="#i-arrow"/></svg></button>
+    </div>
+  </section>
+  <div class="layout">
+    <section id="atlas" tabindex="-1" class="panel atlas" aria-label="Map of reported transfers">
+      <div class="tools">
+        <button id="find"><svg class="icon"><use href="#i-trace"/></svg><span id="findLabel">Trace address</span></button>
+        <select id="asset" aria-label="Filter by token contract and layout"></select>
+        <button id="idFilter" hidden></button>
+        <button id="clear" class="plain" hidden>Reset filters</button>
+        <span id="visible" class="muted"></span>
+        <a id="jump" href="#inspect">Details ↓</a>
+      </div>
+      <div class="key" id="key" aria-label="Event layouts"></div>
+      <div id="chart"></div>
+      <div class="footmap" id="footmap">
+        <div id="guideLine">Select a station to trace its transfers.</div>
+        <div id="pager" hidden>
+          <button id="pageBack" aria-label="Previous page"><svg class="icon"><use href="#i-prev"/></svg></button>
+          <span id="pageCount"></span>
+          <button id="pageForward" aria-label="Next page"><svg class="icon"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <aside id="inspect" tabindex="-1" aria-label="Transfer details">
+      <section id="net" class="panel" aria-label="Address changes" hidden></section>
+      <section id="ticket" class="panel">
+        <div class="playbar">
+          <div id="pos" class="mono"></div>
+          <div class="actions">
+            <button id="prev" aria-label="Previous transfer" title="Previous transfer"><svg class="icon"><use href="#i-prev"/></svg></button>
+            <button id="play" aria-label="Play transfers" title="Play transfers"><svg class="icon"><use href="#i-play"/></svg></button>
+            <button id="next" aria-label="Next transfer" title="Next transfer"><svg class="icon"><use href="#i-next"/></svg></button>
+          </div>
+        </div>
+        <div id="detail"></div>
+        <a id="back" href="#atlas">Back to map ↑</a>
+      </section>
+    </aside>
+  </div>
+  <footer>
+    <span>Reported events only. Raw units, not balances. Token identity and receipt authenticity are not verified.</span>
+    <button id="meta">Receipt details <svg class="icon"><use href="#i-next"/></svg></button>
+  </footer>
+</main>
+
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <div class="dialogHead"><h2 id="importTitle">Open a receipt</h2><button data-close aria-label="Close import"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p>Paste one <code>eth_getTransactionReceipt</code> response or its result object. Use JSON with a <code>logs</code> array, not a transaction hash.</p>
+  <div id="drop">
+    <label for="input">Receipt JSON</label>
+    <textarea id="input" autofocus rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"status":"0x1","logs":[…]}'></textarea>
+    <button id="fileBtn" class="outline">Choose JSON file</button><span class="muted"> or drop one here · 2 MiB max</span>
+    <input type="file" accept=".json,application/json" id="file" hidden>
+  </div>
+  <p id="error" role="alert"></p>
+  <p class="muted">Processed on this device. Never paste keys, seed phrases or credentials.</p>
+  <div class="dialogActions"><button id="demo" class="plain">Load example</button><button class="primary" id="mapBtn">Map transfers <svg class="icon"><use href="#i-arrow"/></svg></button></div>
+</dialog>
+
+<dialog id="findDialog" aria-labelledby="findTitle">
+  <div class="dialogHead"><h2 id="findTitle">Trace an address</h2><button data-close aria-label="Close address search"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p>Choose a sender or recipient. Tracing starts across all tokens.</p>
+  <input id="query" type="search" aria-label="Station or address" autofocus autocomplete="off" placeholder="Station letter or part of 0x…">
+  <div id="matches"></div>
+</dialog>
+
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+  <div class="dialogHead"><h2 id="exportTitle">Export report</h2><button data-close aria-label="Close export"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p id="scope"></p>
+  <button class="exportOption" id="downloadNotes"><strong>Route notes · TXT</strong><span>Uses station letters and token labels instead of addresses and hashes.</span></button>
+  <p class="warn">Not anonymous: amounts, token IDs and order can still identify the receipt.</p>
+  <button class="exportOption" id="downloadJson"><strong>Decoded report · JSON</strong><span>Includes full addresses, hashes if present, operator, exact quantities and skipped logs. Keep this file private.</span></button>
+  <button class="plain" id="downloadExample">Save example input · JSON</button>
+</dialog>
+
+<dialog id="info" aria-labelledby="heading">
+  <div class="dialogHead"><h2 id="heading"></h2><button data-close aria-label="Close details"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div id="infoBody"></div>
+</dialog>
+<template id="guide">
+  <p>Open a single Ethereum or EVM receipt from a trusted provider. The map works offline and does not look up a transaction hash.</p>
+  <h3>Read top to bottom</h3>
+  <p>Each row is one decoded item. Follow the arrow from a hollow station to a filled one. Letters identify addresses; T1, T2 and so on identify emitting contracts within this receipt. Ø is the zero address, not an ordinary account.</p>
+  <p><code>#35.2</code> means the second item of log 35. <code>L3</code> means the third input entry if no log index was supplied. Large values can be shortened on the map; select a row to see every digit.</p>
+  <h3>Follow one station</h3>
+  <p>Select a station or search for an address. Incoming minus outgoing is calculated separately for each layout, contract and token ID. Self-transfers count on both sides. Filtering by token narrows the totals. Select a station on the map to keep those filters. Searching for a new address resets them.</p>
+  <h3>Follow one token ID</h3>
+  <p>Select an ERC-721 or ERC-1155 row, then follow its ID. The map keeps only that ID on the same contract and layout. Remove the ID chip to restore the rest of the collection.</p>
+  <h3>Know the limits</h3>
+  <p>Matching a Transfer, TransferSingle or TransferBatch event layout does not prove that a contract followed the standard or that assets moved. Logs may be forged, omitted or incomplete. Unknown, malformed and removed entries are listed as skipped.</p>
+  <p>No native ETH, gas, calls, allowances, prices or token decimals. No network, wallet or saved history. Up to 2 MiB, 2,000 logs and 4,096 displayed items per receipt.</p>
+</template>
+<div id="notice" role="status" aria-live="polite"></div>
+<noscript>Enable JavaScript locally to decode receipts. This file does not make network requests.</noscript>
+<script>// Decode only known ABI layouts. A matching event is not proof of a token or of state.
+const Metro = (() => {
+  'use strict';
+
+  const LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, logs: 2000, movements: 4096 });
+  const ZERO = '0x' + '0'.repeat(40);
+  const TOPIC = Object.freeze({
+    transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+    single: '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62',
+    batch: '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb'
+  });
+  const ADDRESS = /^0x[a-f\d]{40}$/i;
+  const WORD = /^0x[a-f\d]{64}$/i;
+  const INDEX = /^0x(?:0|[a-f1-9][a-f\d]{0,63})$/i;
+  const DATA = /^0x(?:[a-f\d]{2})*$/i;
+  const match = (value, re) => typeof value === 'string' && re.test(value);
+  const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  const fail = message => { throw new Error(message); };
+
+  // JSON.parse accepts duplicate keys, even differently escaped spellings. Reject
+  // them so that two readers cannot silently interpret the same receipt differently.
+  function parse(text) {
+    if (typeof text !== 'string') fail('Use a UTF-8 JSON file or paste receipt JSON.');
+    if (text.length > LIMITS.bytes || new TextEncoder().encode(text).length > LIMITS.bytes) {
+      fail('This file exceeds 2 MiB. Use a single smaller receipt.');
+    }
+    const source = text.replace(/^\uFEFF/, '').trim();
+    if (!source) fail('Paste receipt JSON or choose a file first.');
+    let value;
+    try { value = JSON.parse(source); }
+    catch { fail('Invalid JSON. Paste the whole receipt, including its outer braces.'); }
+    const stack = [];
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+      if (ch === '{' || ch === '[') {
+        if (stack.length >= 48) fail('The JSON is too deeply nested for a receipt.');
+        stack.push(ch === '{' ? new Set() : null);
+      } else if (ch === '}' || ch === ']') stack.pop();
+      else if (ch === '"') {
+        const begin = i;
+        while (source[++i] !== '"') if (source[i] === '\\') i++;
+        let after = i + 1;
+        while (/\s/.test(source[after])) after++;
+        if (source[after] === ':') {
+          const key = JSON.parse(source.slice(begin, i + 1));
+          const keys = stack.at(-1);
+          if (keys.has(key)) fail('A JSON object has duplicate keys. Use the original receipt.');
+          keys.add(key);
+        }
+      }
+    }
+    return decode(value);
+  }
+
+  function address(topic) {
+    if (!/^0x0{24}/i.test(topic)) fail('Indexed address has nonzero padding.');
+    return '0x' + topic.slice(-40).toLowerCase();
+  }
+
+  function batch(data) {
+    // Canonical tuple (uint256[],uint256[]): two offsets, then length + elements
+    // for each array with no overlap, gaps or trailing words. Bound before Number().
+    const words = (data.length - 2) / 64;
+    const at = i => BigInt('0x' + data.slice(2 + i * 64, 66 + i * 64));
+    if (!Number.isInteger(words) || words < 4 || at(0) !== 64n) fail('Invalid batch header.');
+    const n = at(2);
+    if (n > BigInt(LIMITS.movements)) fail('Batch exceeds the 4,096-item limit.');
+    const count = Number(n);
+    if (words !== 4 + 2 * count || at(1) !== (3n + n) * 32n || at(3 + count) !== n) {
+      fail('Batch lengths, offsets or trailing bytes do not match.');
+    }
+    if (count === 0) fail('Empty batch has no items to map.');
+    return Array.from({ length: count }, (_, i) => ({
+      tokenId: String(at(3 + i)), quantity: String(at(4 + count + i)),
+      item: i + 1, batchSize: count
+    }));
+  }
+
+  function readLog(log) {
+    if (!record(log)) fail('Entry is not a log object.');
+    if (log.removed === true) fail('Marked removed by the provider.');
+    if (log.removed !== undefined && log.removed !== false) fail('Invalid removed flag.');
+    if (log.logIndex !== undefined && log.logIndex !== null && !match(log.logIndex, INDEX)) {
+      fail('Invalid logIndex. Expected a hex quantity.');
+    }
+    if (!match(log.address, ADDRESS)) fail('Invalid emitting contract address.');
+    const topics = log.topics;
+    if (!Array.isArray(topics) || topics.length === 0) fail('No event signature.');
+    if (topics.length > 4 || !topics.every(topic => match(topic, WORD))) fail('Invalid event topics.');
+    const sig = topics[0].toLowerCase();
+    if (!Object.values(TOPIC).includes(sig)) fail('Not a supported transfer signature.');
+    const data = log.data;
+    if (!match(data, DATA)) fail('Event data must contain complete hex bytes.');
+    const contract = log.address.toLowerCase();
+    let layout, event, operator = null, parts;
+    if (sig === TOPIC.transfer) {
+      event = 'Transfer';
+      if (topics.length === 3 && data.length === 66) {
+        layout = 'ERC-20';
+        parts = [{ tokenId: null, quantity: String(BigInt(data)) }];
+      } else if (topics.length === 4 && data.length === 2) {
+        layout = 'ERC-721';
+        parts = [{ tokenId: String(BigInt(topics[3])), quantity: '1' }];
+      } else fail('Transfer does not match an ERC-20 or ERC-721 layout.');
+    } else {
+      if (topics.length !== 4) fail('Expected operator, sender and recipient topics.');
+      operator = address(topics[1]);
+      layout = 'ERC-1155';
+      if (sig === TOPIC.single) {
+        event = 'TransferSingle';
+        if (data.length !== 130) fail('TransferSingle needs exactly two words.');
+        parts = [{ tokenId: String(BigInt(data.slice(0, 66))), quantity: String(BigInt('0x' + data.slice(66))) }];
+      } else {
+        event = 'TransferBatch';
+        parts = batch(data);
+      }
+    }
+    const start = operator === null ? 1 : 2;
+    const from = address(topics[start]), to = address(topics[start + 1]);
+    return parts.map(part => ({ layout, event, contract, from, to, operator, ...part }));
+  }
+
+  function stationName(i) {
+    let name = '';
+    do {
+      name = String.fromCharCode(65 + i % 26) + name;
+      i = Math.floor(i / 26) - 1;
+    } while (i >= 0);
+    return name;
+  }
+
+  function decode(input) {
+    if (!record(input) || input.error != null) fail('Use a successful JSON-RPC result or a receipt object.');
+    if ('result' in input && 'logs' in input) fail('Ambiguous input: use a receipt or its RPC envelope, not both.');
+    const receipt = 'result' in input ? input.result : input;
+    if (receipt === null) fail('No receipt yet. The RPC result is null.');
+    if (!record(receipt) || !Array.isArray(receipt.logs)) fail('Expected one receipt with a logs array.');
+    const { logs, status } = receipt;
+    if (logs.length > LIMITS.logs) fail('This receipt exceeds the 2,000-log limit.');
+    if (status === 0 || status === '0x0') fail('Receipt status indicates failure. No transfer map was created.');
+    if (status !== undefined && status !== 1 && status !== '0x1') fail('Unrecognized receipt status.');
+    // Never mix logs attributed to different transactions or blocks.
+    const identity = {};
+    for (const key of ['transactionHash', 'blockHash']) {
+      const hashes = new Set();
+      for (const source of [receipt, ...logs.filter(l => record(l) && l.removed !== true)]) {
+        if (source[key] == null) continue;
+        if (!match(source[key], WORD)) fail('Invalid ' + key + '. Use an unmodified receipt.');
+        hashes.add(source[key].toLowerCase());
+      }
+      if (hashes.size > 1) fail('Mixed ' + key + ' values. Open one receipt at a time.');
+      identity[key] = hashes.values().next().value ?? null;
+    }
+    const seen = new Set(), movements = [], skipped = [];
+    let decodedLogs = 0, last = -1n, unindexed = false;
+    for (let i = 0; i < logs.length; i++) {
+      const log = logs[i];
+      const index = match(log?.logIndex, INDEX) ? BigInt(log.logIndex) : null;
+      const ref = { entry: i + 1, logIndex: index === null ? null : String(index) };
+      if (log?.removed !== true && index !== null) {
+        if (seen.has(index)) fail('Duplicate logIndex. Use a single receipt without repeated logs.');
+        seen.add(index);
+        if (index < last) fail('Log indexes are out of order. Use the original receipt sequence.');
+        last = index;
+      }
+      let pieces;
+      try { pieces = readLog(log); }
+      catch (error) {
+        skipped.push({ ...ref, reason: error.message });
+        continue;
+      }
+      if (index === null) unindexed = true;
+      if (movements.length + pieces.length > LIMITS.movements) {
+        fail('More than 4,096 movements. No partial map was created.');
+      }
+      decodedLogs++;
+      pieces.forEach(piece => movements.push({ ...ref, ...piece }));
+    }
+    const endpoints = [...new Set(movements.flatMap(m => [m.from, m.to]))].sort();
+    const stations = Object.fromEntries(endpoints.filter(a => a !== ZERO).map((a, i) => [a, stationName(i)]));
+    if (endpoints.includes(ZERO)) stations[ZERO] = 'Ø';
+    const contracts = Object.fromEntries([...new Set(movements.map(m => m.contract))]
+      .sort().map((c, i) => [c, 'T' + (i + 1)]));
+    return {
+      ...identity, statusReported: status !== undefined, logCount: logs.length,
+      decodedLogs, unindexed, stations, contracts, movements, skipped
+    };
+  }
+
+  // Exact signed deltas per layout, emitting address and token ID. Incoming and
+  // outgoing both count a self-transfer. Zero is a boundary, never a wallet here.
+  function deltas(movements, endpoint) {
+    const totals = new Map();
+    for (const m of movements) {
+      if (m.from !== endpoint && m.to !== endpoint) continue;
+      const key = [m.layout, m.contract, m.tokenId].join(':');
+      const row = totals.get(key) ?? { layout: m.layout, contract: m.contract, tokenId: m.tokenId, incoming: 0n, outgoing: 0n };
+      if (m.from === endpoint) row.outgoing += BigInt(m.quantity);
+      if (m.to === endpoint) row.incoming += BigInt(m.quantity);
+      totals.set(key, row);
+    }
+    return [...totals.values()].map(t => ({
+      ...t, incoming: String(t.incoming), outgoing: String(t.outgoing), net: String(t.incoming - t.outgoing)
+    }));
+  }
+
+  // Bound the number of labels and visible rows, without splitting a movement
+  // or silently dropping busy addresses. Preserve encounter order across pages.
+  function paginate(movements) {
+    const pages = [];
+    let active, addresses;
+    for (const m of movements) {
+      const proposed = new Set([...(addresses ?? []), m.from, m.to]);
+      if (!active || active.length === 8 || proposed.size > 6) {
+        active = [];
+        addresses = new Set();
+        pages.push(active);
+      }
+      addresses.add(m.from);
+      addresses.add(m.to);
+      active.push(m);
+    }
+    return pages;
+  }
+
+  function ref(m) {
+    return (m.logIndex === null ? 'L' + m.entry : '#' + m.logIndex) + (m.item ? '.' + m.item : '');
+  }
+
+  function notes(report, demo = false) {
+    const lines = [
+      'Logmetro | ' + (demo ? 'synthetic example' : 'unverified receipt'),
+      'Full decoded map. Raw units, not balances. Addresses and hashes omitted.',
+      'Quantities, token IDs and order may still identify the transaction.',
+      report.decodedLogs + '/' + report.logCount + ' logs mapped; ' + report.skipped.length + ' skipped.',
+      'A, B, … = endpoints; Ø = zero address; T1, T2, … = emitters; L = entry without an index.',
+      ''
+    ];
+    for (const m of report.movements) {
+      const id = m.tokenId === null ? '' : ' ID ' + m.tokenId;
+      lines.push(`${ref(m)} | ${m.layout} ${report.contracts[m.contract]}${id} | ${report.stations[m.from]} -> ${report.stations[m.to]} | ${m.quantity} raw`);
+    }
+    for (const issue of report.skipped) lines.push(ref(issue) + ' | skipped: ' + issue.reason);
+    return lines.join('\n') + '\n';
+  }
+
+  return Object.freeze({ LIMITS, ZERO, TOPIC, parse, decode, deltas, paginate, ref, notes });
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = Metro;
+
+const EXAMPLE = {"jsonrpc":"2.0","id":1,"result":{"status":"0x1","logs":[{"logIndex":"0x1d","address":"0xc8504378c8504378c8504378c8504378c8504378","data":"0x0000000000000000000000000000000000000000000000000000000000000960","topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x00000000000000000000000011bef22111bef22111bef22111bef22111bef221","0x00000000000000000000000041d7913341d7913341d7913341d7913341d79133"]},{"logIndex":"0x1e","address":"0xc8504378c8504378c8504378c8504378c8504378","data":"0x000000000000000000000000000000000000000000000000000000000000092e","topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x00000000000000000000000041d7913341d7913341d7913341d7913341d79133","0x0000000000000000000000002bcf0e452bcf0e452bcf0e452bcf0e452bcf0e45"]},{"logIndex":"0x1f","address":"0xc8504378c8504378c8504378c8504378c8504378","data":"0x00000000000000000000000000000000000000000000000000000000000001c2","topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x0000000000000000000000002bcf0e452bcf0e452bcf0e452bcf0e452bcf0e45","0x0000000000000000000000008cd8840a8cd8840a8cd8840a8cd8840a8cd8840a"]},{"logIndex":"0x20","address":"0xc8504378c8504378c8504378c8504378c8504378","data":"0x00000000000000000000000000000000000000000000000000000000000001c2","topics":["0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925","0x0000000000000000000000008cd8840a8cd8840a8cd8840a8cd8840a8cd8840a","0x000000000000000000000000bf873d21bf873d21bf873d21bf873d21bf873d21"]},{"logIndex":"0x21","address":"0xc8504378c8504378c8504378c8504378c8504378","data":"0x000000000000000000000000000000000000000000000000000000000000076c","topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x0000000000000000000000002bcf0e452bcf0e452bcf0e452bcf0e452bcf0e45","0x000000000000000000000000bf873d21bf873d21bf873d21bf873d21bf873d21"]},{"logIndex":"0x22","address":"0xd2c46af9d2c46af9d2c46af9d2c46af9d2c46af9","data":"0x","topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x0000000000000000000000008cd8840a8cd8840a8cd8840a8cd8840a8cd8840a","0x00000000000000000000000011bef22111bef22111bef22111bef22111bef221","0x000000000000000000000000000000000000000000000000000000000000002a"]},{"logIndex":"0x23","address":"0xf21c7294f21c7294f21c7294f21c7294f21c7294","data":"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000000b000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000005","topics":["0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb","0x0000000000000000000000002bcf0e452bcf0e452bcf0e452bcf0e452bcf0e45","0x000000000000000000000000bf873d21bf873d21bf873d21bf873d21bf873d21","0x00000000000000000000000011bef22111bef22111bef22111bef22111bef221"]},{"logIndex":"0x24","address":"0xf21c7294f21c7294f21c7294f21c7294f21c7294","data":"0x00000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000000000001","topics":["0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62","0x00000000000000000000000011bef22111bef22111bef22111bef22111bef221","0x00000000000000000000000011bef22111bef22111bef22111bef22111bef221","0x0000000000000000000000008cd8840a8cd8840a8cd8840a8cd8840a8cd8840a"]}]}};
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const display = new Intl.NumberFormat('en-US');
+  const number = value => display.format(BigInt(value));
+  const short = (s, max = 10) => String(s).length > max
+    ? String(s).slice(0, max - 4) + '…' + String(s).slice(-3) : String(s);
+  const digits = n => String(n).padStart(2, '0');
+  const label = m => m.layout + ':' + m.contract;
+  const colorClass = m => 'l' + m.layout.slice(4);
+  const plural = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
+  const state = { report:null, demo:false, endpoint:null, token:'', focusId:null, list:[], pages:[], page:0, cursor:0 };
+  let timer, messageTimer, fileEpoch = 0;
+
+  function node(tag, cls, text) {
+    const element = document.createElement(tag);
+    if (cls) element.className = cls;
+    if (text != null) element.textContent = text;
+    return element;
+  }
+
+  function vector(tag, attributes = {}) {
+    const element = document.createElementNS(svgNS, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    return element;
+  }
+
+  function icon(name) {
+    const svg = vector('svg', { class:'icon', 'aria-hidden':'true' });
+    svg.append(vector('use', { href:'#i-' + name }));
+    return svg;
+  }
+
+  function button(text, action, cls = '') {
+    const control = node('button', cls, text);
+    control.addEventListener('click', action);
+    return control;
+  }
+
+  function roundel(address) {
+    const name = state.report.stations[address];
+    return node('span', 'roundel' + (name.length > 2 ? ' long' : ''), name);
+  }
+
+  function tag(m, text = m.layout) {
+    const chip = node('span', 'layoutTag ' + colorClass(m));
+    chip.append(node('span', 'mark'), text);
+    return chip;
+  }
+
+  function announce(text) {
+    clearTimeout(messageTimer);
+    $('notice').textContent = text;
+    messageTimer = setTimeout(() => { $('notice').textContent = ''; }, 2500);
+  }
+
+  function copyField(title, text, endpoint, connected = false) {
+    const entry = node('div', 'entry' + (connected ? ' connected' : ''));
+    if (endpoint) {
+      const station = button(state.report.stations[endpoint], () => trace(endpoint, true), 'roundel');
+      if (station.textContent.length > 2) station.classList.add('long');
+      station.title = 'Trace station ' + station.textContent;
+      station.setAttribute('aria-label', station.title);
+      entry.append(station);
+    }
+    const field = node('div', 'addressText');
+    const value = node('code', /^0x[a-f0-9]{40}$/.test(text) ? 'hex' : '', text);
+    field.append(node('span', 'label', title), value);
+    const copy = button('', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        announce('Copied ' + title.toLowerCase() + '.');
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        announce('Text selected. Use your device’s Copy command.');
+      }
+    }, 'copy');
+    copy.setAttribute('aria-label', 'Copy ' + title.toLowerCase());
+    copy.title = copy.getAttribute('aria-label');
+    copy.append(icon('copy'));
+    entry.append(field, copy);
+    return entry;
+  }
+
+  function show(dialog) {
+    pause();
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+
+  function information(title, ...content) {
+    $('heading').textContent = title;
+    $('infoBody').replaceChildren(...content);
+    show($('info'));
+  }
+
+  function openIssues() {
+    const { skipped, logCount, decodedLogs } = state.report;
+    const body = node('div');
+    body.append(node('p', '', `${decodedLogs} of ${logCount} logs mapped. These entries do not affect the displayed changes.`));
+    for (const issue of skipped) {
+      const row = node('div', 'problem');
+      row.append(node('code', '', Metro.ref(issue)), node('span', '', issue.reason));
+      body.append(row);
+    }
+    information('Skipped logs', body);
+  }
+
+  function metadata() {
+    const r = state.report;
+    const body = node('div');
+    body.append(node('p', '', state.demo ? 'Synthetic example. All addresses and values are fictional.' :
+      'Local input only. No chain, contract or receipt checks were requested from a provider.'));
+    for (const [title, hash] of [['Transaction hash', r.transactionHash], ['Block hash', r.blockHash]]) {
+      body.append(hash ? copyField(title, hash) : node('p', 'muted', title + ' not supplied.'));
+    }
+    body.append(
+      node('p', '', r.statusReported ? 'Status field reports success.' : 'No status field was supplied.'),
+      node('p', '', r.unindexed ? 'Some log indexes are missing. L numbers refer to positions in the source file.' :
+        'Rows follow the input sequence. Batch items share a log index.'),
+      node('p', '', `${r.decodedLogs} of ${r.logCount} logs mapped to ${plural(r.movements.length, 'movement')}.`)
+    );
+    information('Receipt details', body);
+  }
+
+  function load(report, demo = false) {
+    pause();
+    Object.assign(state, { report, demo, endpoint:null, token:'', focusId:null });
+    $('sourceLabel').textContent = demo ? 'Synthetic example' : 'Local receipt';
+    $('sourceLabel').classList.toggle('real', !demo);
+    $('reset').hidden = demo;
+    $('count').textContent = plural(report.movements.length, 'movement') + ' from ' + plural(report.decodedLogs, 'log');
+    $('issues').hidden = !report.skipped.length;
+    $('issues').textContent = report.skipped.length + ' skipped';
+    $('find').disabled = !report.movements.length;
+    $('key').replaceChildren();
+    const layouts = new Map();
+    for (const m of report.movements) layouts.set(m.layout, m);
+    for (const m of layouts.values()) $('key').append(tag(m));
+    $('key').hidden = !layouts.size;
+    $('infoBody').replaceChildren();
+    $('matches').replaceChildren();
+    $('query').value = '';
+    filter();
+  }
+
+  function filter() {
+    pause();
+    clearTimeout(messageTimer);
+    $('notice').textContent = '';
+    const { report, endpoint } = state;
+    const available = report.movements.filter(m => !endpoint || m.from === endpoint || m.to === endpoint);
+    const assets = new Map(available.map(m => [label(m), m]));
+    if (!assets.has(state.token)) {
+      state.token = '';
+      state.focusId = null;
+    }
+    $('idFilter').hidden = state.focusId === null;
+    if (state.focusId !== null) {
+      $('idFilter').replaceChildren('ID ' + short(state.focusId), icon('close'));
+      $('idFilter').setAttribute('aria-label', 'Remove token ID filter ' + state.focusId);
+    }
+    $('asset').replaceChildren(new Option('All tokens', ''));
+    for (const [value, m] of assets) {
+      const option = new Option(report.contracts[m.contract] + ' · ' + m.layout, value);
+      option.title = m.contract;
+      $('asset').append(option);
+    }
+    $('asset').value = state.token;
+    $('asset').disabled = !assets.size;
+    state.list = available.filter(m =>
+      (!state.token || label(m) === state.token) && (state.focusId === null || m.tokenId === state.focusId));
+    state.pages = Metro.paginate(state.list);
+    state.page = state.cursor = 0;
+    $('tip').hidden = !state.demo || !!endpoint || !!state.token;
+    $('findLabel').textContent = endpoint ? 'Station ' + report.stations[endpoint] : 'Trace address';
+    $('find').classList.toggle('active', !!endpoint);
+    $('clear').hidden = !endpoint && !state.token;
+    $('visible').textContent = $('clear').hidden ? '' : state.list.length + ' of ' + report.movements.length;
+    $('jump').hidden = !state.list.length;
+    renderNet();
+    renderPage();
+  }
+
+  function trace(endpoint, preserve = false) {
+    state.endpoint = endpoint;
+    if (!preserve) {
+      state.token = '';
+      state.focusId = null;
+    }
+    filter();
+    if (endpoint) {
+      const station = state.report.stations[endpoint];
+      if (window.matchMedia('(max-width: 960px)').matches) {
+        $('inspect').focus({ preventScroll:true });
+        $('inspect').scrollIntoView({ block:'start' });
+      } else {
+        $('find').focus({ preventScroll:true });
+        announce('Station ' + station + ' · ' + plural(state.list.length, 'movement'));
+      }
+    } else $('find').focus({ preventScroll:true });
+  }
+
+  function renderNet() {
+    const { endpoint, report, list } = state;
+    const net = $('net');
+    net.replaceChildren();
+    net.hidden = !endpoint;
+    if (!endpoint) return;
+    const title = node('div', 'stationHeader');
+    const close = button('', () => trace(null), 'copy');
+    close.append(icon('close'));
+    close.setAttribute('aria-label', 'Clear address trace');
+    title.append(roundel(endpoint), node('h2', '', endpoint === Metro.ZERO ? 'Zero endpoint' : 'Net change'), close);
+    const totals = Metro.deltas(list, endpoint);
+    const rows = node('div', 'stats');
+    for (const total of totals) {
+      const box = node('div', 'netRow ' + colorClass(total));
+      box.append(tag(total, report.contracts[total.contract] + ' · ' + total.layout));
+      if (total.tokenId !== null) box.append(node('code', 'exact', 'ID ' + total.tokenId));
+      const netValue = (BigInt(total.net) > 0n ? '+' : '') + number(total.net);
+      box.append(
+        node('strong', netValue.length > 12 ? 'long' : '', netValue),
+        node('p', '', number(total.incoming) + ' in − ' + number(total.outgoing) + ' out')
+      );
+      rows.append(box);
+    }
+    net.append(title, copyField('Traced address', endpoint), rows,
+      node('p', 'footnote', endpoint === Metro.ZERO ? 'Zero is a boundary, not a wallet.' :
+        'Raw units across all filtered rows, not a balance.'));
+    if (rows.scrollHeight > rows.clientHeight) {
+      rows.tabIndex = 0;
+      rows.setAttribute('role', 'region');
+      rows.setAttribute('aria-label', 'Scroll for more token changes');
+    }
+  }
+
+  function search() {
+    const query = $('query').value.trim().toLowerCase();
+    const matches = Object.entries(state.report.stations).filter(([address, name]) =>
+      !query || name.toLowerCase() === query || address.includes(query));
+    // Short aliases may also be a common address fragment. Always put exact matches first.
+    matches.sort((a, b) => Number(b[1].toLowerCase() === query) - Number(a[1].toLowerCase() === query));
+    const results = $('matches');
+    results.replaceChildren();
+    if (!matches.length) results.append(node('p', 'muted', 'No sender or recipient matches. Try another address.'));
+    if (matches.length > 60) results.append(node('p', 'muted', 'Showing the first 60 matches. Enter more characters to narrow the list.'));
+    for (const [address, name] of matches.slice(0, 60)) {
+      const result = button('', () => {
+        $('findDialog').close();
+        trace(address);
+      }, 'searchResult');
+      result.append(roundel(address), node('code', '', address));
+      result.setAttribute('aria-label', 'Trace station ' + name + ' ' + address);
+      results.append(result);
+    }
+    results.scrollTop = 0;
+  }
+
+  function renderPage() {
+    const { pages, page, report, list, endpoint } = state;
+    const rows = pages[page] ?? [];
+    const container = $('chart');
+    container.replaceChildren();
+    $('footmap').hidden = !rows.length;
+    $('ticket').hidden = !rows.length;
+    $('inspect').hidden = !rows.length;
+    $('detail').replaceChildren();
+    if (!rows.length) {
+      const empty = node('div', 'empty');
+      empty.append(
+        node('h2', '', report.logCount ? 'No supported transfers' : 'No events in this receipt'),
+        node('p', '', report.logCount ? 'Check skipped logs for details. This does not mean no value changed hands.' :
+          'This map only shows decoded token events. Native ETH movements are not shown.'),
+        button('Open another receipt', openImport, 'primary')
+      );
+      container.append(empty);
+      return;
+    }
+    const addresses = Object.keys(report.stations).filter(address =>
+      rows.some(m => m.from === address || m.to === address));
+    const head = node('div', 'chartHead');
+    const stations = node('div', 'stations');
+    for (const address of addresses) {
+      const control = button('', () => trace(endpoint === address ? null : address, true));
+      control.title = address;
+      control.setAttribute('aria-label', 'Trace station ' + report.stations[address] + ' ' + address);
+      control.setAttribute('aria-pressed', String(endpoint === address));
+      control.append(roundel(address), node('span', '', address === Metro.ZERO ? 'Zero' : '…' + address.slice(-4)));
+      stations.append(control);
+    }
+    head.append(node('span', 'label', 'Log'), stations, node('span', 'label', 'Raw units'));
+    container.append(head);
+    for (const movement of rows) {
+      const index = list.indexOf(movement);
+      const row = button('', () => {
+        pause();
+        choose(index);
+        if (window.matchMedia('(max-width: 960px)').matches) {
+          $('inspect').focus({ preventScroll:true });
+          $('ticket').scrollIntoView({ block:'start' });
+        }
+      }, 'route ' + colorClass(movement));
+      row.dataset.index = index;
+      const rail = node('span', 'rail');
+      rail.dataset.from = addresses.indexOf(movement.from);
+      rail.dataset.to = addresses.indexOf(movement.to);
+      rail.dataset.count = addresses.length;
+      const compact = node('span', 'compact');
+      compact.append(roundel(movement.from), node('span', 'connector'), roundel(movement.to));
+      const amount = node('span', 'amount');
+      const token = report.contracts[movement.contract];
+      const id = movement.tokenId === null ? '' : ' · #' + short(movement.tokenId, Math.min(7, 10 - token.length));
+      amount.append(node('b', '', short(number(movement.quantity), 9)), node('small', '', token + id));
+      const logRef = Metro.ref(movement);
+      const route = report.stations[movement.from] + ' to ' + report.stations[movement.to];
+      const idText = movement.tokenId === null ? '' : ', token ID ' + movement.tokenId;
+      const caption = `Log ${logRef}, ${route}, ${movement.quantity} raw units, ${token}, ${movement.layout}${idText}`;
+      row.setAttribute('aria-label', caption);
+      row.title = caption;
+      row.append(node('span', 'mapnum', short(logRef, 6)), rail, compact, amount);
+      container.append(row);
+    }
+    $('guideLine').textContent = report.unindexed ? 'L = input position, not log index.' :
+      'Hollow to filled · choose a row to inspect it.';
+    $('pager').hidden = pages.length <= 1;
+    $('pageCount').textContent = (page + 1) + ' / ' + pages.length;
+    $('pageBack').disabled = page === 0;
+    $('pageForward').disabled = page + 1 === pages.length;
+    drawRails();
+    renderSelection();
+  }
+
+  // Pixel geometry rather than a stretched SVG viewport keeps the stations round.
+  function drawRails() {
+    const rails = $('chart').querySelectorAll('.rail');
+    if (!rails.length || !rails[0].clientWidth) return;
+    const { width, height } = rails[0].getBoundingClientRect();
+    for (const rail of rails) {
+      const { from, to, count } = rail.dataset;
+      const gap = width / Number(count);
+      const a = (Number(from) + .5) * gap, b = (Number(to) + .5) * gap;
+      const direction = b > a ? 1 : -1;
+      const y = height / 2, span = Math.abs(a - b);
+      const drawing = vector('svg', { 'aria-hidden':'true' });
+      for (let i = 0; i < Number(count); i++) {
+        const x = (i + .5) * gap;
+        drawing.append(vector('path', { d:`M${x} 0V${height}`, stroke:'#c4cbc5', 'stroke-dasharray':'3 4' }));
+      }
+      const slim = gap < 58;
+      const offset = slim ? 6 : 10;
+      const start = y - offset, end = y + offset;
+      let path, arrow, rotation;
+      if (a === b) {
+        const side = a < width / 2 ? 1 : -1;
+        const dx = Math.min(42, width / 2 - 7) * side;
+        path = `M${a} ${start} h${dx} a${offset} ${offset} 0 0 ${side > 0 ? 1 : 0} 0 ${offset * 2} H${b}`;
+        arrow = [b + dx * .5, end];
+        rotation = side > 0 ? 180 : 0;
+      } else {
+        const bend = Math.min(36, span * .44);
+        const x1 = a + direction * (span - bend) * .26;
+        const x2 = x1 + direction * bend;
+        const r = Math.min(bend * .25, 7);
+        path = `M${a} ${start} H${x1} Q${x1 + direction * r} ${start} ${x1 + direction * 1.4 * r} ${start + 3} L${x2 - direction * 1.4 * r} ${end - 3} Q${x2 - direction * r} ${end} ${x2} ${end} H${b}`;
+        arrow = [(b + x2) / 2, end];
+        rotation = direction > 0 ? 0 : 180;
+      }
+      drawing.append(
+        vector('path', { d:path, fill:'none', stroke:'var(--route)', 'stroke-linecap':'round', 'stroke-width':slim ? 6 : 9 }),
+        vector('circle', { cx:a, cy:start, r:slim ? 5 : 7, fill:'#fff', stroke:'var(--route)', 'stroke-width':3.5 }),
+        vector('circle', { cx:b, cy:end, r:slim ? 5.8 : 8, fill:'var(--route)' }),
+        vector('path', { d:'M-3 -3 L1 0 L-3 3', fill:'none', stroke:'#fff', 'stroke-width':2.3,
+          transform:`translate(${arrow.join(' ')}) rotate(${rotation}) scale(${slim ? .68 : 1})` })
+      );
+      rail.replaceChildren(drawing);
+    }
+  }
+
+  function renderSelection() {
+    const { list, cursor, report } = state;
+    if (!list.length) return;
+    const m = list[cursor];
+    for (const row of $('chart').querySelectorAll('.route')) {
+      row.setAttribute('aria-pressed', String(Number(row.dataset.index) === cursor));
+    }
+    $('pos').textContent = 'Move ' + digits(cursor + 1) + ' / ' + digits(list.length);
+    $('prev').disabled = cursor === 0;
+    $('next').disabled = cursor === list.length - 1;
+    $('play').disabled = list.length < 2;
+
+    const detail = $('detail');
+    detail.className = colorClass(m);
+    const top = node('div', 'ticketTop');
+    const quantity = number(m.quantity);
+    const ref = Metro.ref(m);
+    top.append(
+      tag(m, m.layout + ' · ' + m.event),
+      node('div', 'big' + (quantity.length > 9 ? ' large' : ''), quantity),
+      node('div', 'muted', (m.quantity === '1' ? 'Raw unit' : 'Raw units') + ' · Log ' + ref)
+    );
+    if (m.item) top.append(node('p', 'footnote', 'Batch item ' + m.item + ' of ' + m.batchSize));
+    if (m.from === m.to) top.append(node('p', 'footnote', 'Self-transfer · no net change'));
+    if (m.from === Metro.ZERO || m.to === Metro.ZERO) {
+      top.append(node('p', 'footnote', 'Ø marks the zero address. This is not proof of minting or burning.'));
+    }
+    const body = node('div', 'ticketBody');
+    body.append(copyField('From', m.from, m.from, true), copyField('To', m.to, m.to));
+    const meta = node('div', 'ticketMeta');
+    meta.append(copyField('Contract ' + report.contracts[m.contract], m.contract));
+    if (m.tokenId !== null) meta.append(copyField('Token ID', m.tokenId));
+    if (m.operator) meta.append(copyField('Operator', m.operator));
+    meta.append(copyField('Raw quantity', m.quantity));
+    if (m.tokenId !== null && state.focusId === null) {
+      const follow = button('Follow ID ' + short(m.tokenId), () => {
+        state.endpoint = null;
+        state.token = label(m);
+        state.focusId = m.tokenId;
+        filter();
+        $('idFilter').focus({ preventScroll:true });
+        $('atlas').scrollIntoView({ block:'nearest' });
+      }, 'follow');
+      follow.setAttribute('aria-label', 'Follow token ID ' + m.tokenId);
+      follow.append(icon('arrow'));
+      meta.append(follow);
+    }
+    detail.replaceChildren(top, body, meta);
+  }
+
+  function choose(index) {
+    if (index < 0 || index >= state.list.length) return;
+    state.cursor = index;
+    const page = state.pages.findIndex(rows => rows.includes(state.list[index]));
+    if (page !== state.page) {
+      state.page = page;
+      renderPage();
+    } else renderSelection();
+  }
+
+  function pause() {
+    if (!timer) return;
+    clearInterval(timer);
+    timer = undefined;
+    $('play').title = 'Play transfers';
+    $('play').setAttribute('aria-label', 'Play transfers');
+    $('play').replaceChildren(icon('play'));
+  }
+
+  function play() {
+    if (timer) { pause(); return; }
+    if (state.list.length < 2) return;
+    if (state.cursor === state.list.length - 1) choose(0);
+    $('play').title = 'Pause transfers';
+    $('play').setAttribute('aria-label', 'Pause transfers');
+    $('play').replaceChildren(icon('pause'));
+    timer = setInterval(() => {
+      choose(state.cursor + 1);
+      if (state.cursor >= state.list.length - 1) pause();
+    }, 1550);
+  }
+
+  function openImport() {
+    $('input').value = '';
+    $('error').textContent = '';
+    show($('importDialog'));
+  }
+
+  function importText(text) {
+    try {
+      const decoded = Metro.parse(text);
+      $('importDialog').close();
+      load(decoded);
+      announce('Receipt opened · ' + plural(decoded.movements.length, 'movement'));
+    } catch (error) {
+      $('error').textContent = error.message;
+    }
+  }
+
+  async function importFiles(files) {
+    const stamp = ++fileEpoch;
+    $('error').textContent = '';
+    $('input').value = '';
+    if (files.length !== 1) { $('error').textContent = 'Choose one receipt at a time.'; return; }
+    const file = files[0];
+    if (file.size > Metro.LIMITS.bytes) { $('error').textContent = 'This file exceeds 2 MiB.'; return; }
+    try {
+      const bytes = await file.arrayBuffer();
+      const text = new TextDecoder('utf-8', { fatal:true }).decode(bytes);
+      if (stamp === fileEpoch && $('importDialog').open) {
+        $('input').value = text;
+        importText(text);
+      }
+    } catch {
+      if (stamp === fileEpoch) $('error').textContent = 'Could not read this file as UTF-8 text.';
+    }
+  }
+
+  function save(name, type, content) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const link = node('a');
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    $('exportDialog').close();
+  }
+
+  $('prev').onclick = () => { pause(); choose(state.cursor - 1); };
+  $('next').onclick = () => { pause(); choose(state.cursor + 1); };
+  $('play').onclick = play;
+  $('pageBack').onclick = () => { pause(); choose(state.list.indexOf(state.pages[state.page - 1][0])); };
+  $('pageForward').onclick = () => { pause(); choose(state.list.indexOf(state.pages[state.page + 1][0])); };
+  $('asset').onchange = () => { state.focusId = null; state.token = $('asset').value; filter(); };
+  $('idFilter').onclick = () => { state.focusId = null; filter(); $('asset').focus(); };
+  $('find').onclick = () => { $('query').value = ''; search(); show($('findDialog')); };
+  $('query').oninput = search;
+  $('clear').onclick = () => trace(null);
+  $('tryTrace').onclick = () => trace(Object.keys(state.report.stations).find(a => state.report.stations[a] === 'C'));
+  $('issues').onclick = openIssues;
+  $('meta').onclick = metadata;
+  $('help').onclick = () => information('Reading the map', $('guide').content.cloneNode(true));
+  $('open').onclick = openImport;
+  $('fileBtn').onclick = () => $('file').click();
+  $('file').onchange = () => { if ($('file').files.length) importFiles($('file').files); };
+  $('mapBtn').onclick = () => { fileEpoch++; importText($('input').value); };
+  $('input').oninput = () => { fileEpoch++; $('error').textContent = ''; };
+  $('input').onkeydown = event => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      $('mapBtn').click();
+    }
+  };
+  $('importDialog').onclose = () => {
+    fileEpoch++;
+    $('file').value = '';
+    $('input').value = '';
+    $('error').textContent = '';
+    $('drop').classList.remove('over');
+  };
+
+  const example = () => load(Metro.decode(EXAMPLE), true);
+  $('reset').onclick = example;
+  $('demo').onclick = () => { $('importDialog').close(); example(); };
+  $('export').onclick = () => {
+    const count = state.report.movements.length;
+    $('scope').textContent = (state.demo ? 'Synthetic example' : 'Entire receipt') +
+      ' · ' + plural(count, 'movement') + '. Includes all pages regardless of filters.';
+    show($('exportDialog'));
+  };
+  $('downloadNotes').onclick = () => save('logmetro-notes.txt', 'text/plain;charset=utf-8', Metro.notes(state.report, state.demo));
+  $('downloadExample').onclick = () => save('interchange.json', 'application/json', JSON.stringify(EXAMPLE, null, 2) + '\n');
+  $('downloadJson').onclick = () => {
+    const output = {
+      schema:'logmetro/1', syntheticExample:state.demo, scope:'All decoded event layouts; unverified, raw units, not balances.',
+      ...state.report
+    };
+    save('logmetro-report.json', 'application/json', JSON.stringify(output, null, 2) + '\n');
+  };
+  for (const button of document.querySelectorAll('[data-close]')) {
+    button.onclick = () => button.closest('dialog').close();
+  }
+  window.addEventListener('dragover', event => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    if ($('importDialog').open) $('drop').classList.add('over');
+  });
+  window.addEventListener('dragleave', () => $('drop').classList.remove('over'));
+  window.addEventListener('drop', event => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    $('drop').classList.remove('over');
+    if (document.querySelector('dialog[open]:not(#importDialog)')) return;
+    if (!$('importDialog').open) openImport();
+    importFiles(event.dataTransfer.files);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  new ResizeObserver(drawRails).observe($('chart'));
+  example();
+})();
+</script>
+</body>
+</html>

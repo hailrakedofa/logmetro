@@ -227,12 +227,32 @@ const Metro = (() => {
     return (m.logIndex === null ? 'L' + m.entry : '#' + m.logIndex) + (m.item ? '.' + m.item : '');
   }
 
-  function notes(report, demo = false) {
+  // Project only the movements passed by the map's current filters, across pages.
+  // Keep the map's aliases and never copy receipt-level metadata or skipped logs.
+  function filteredReport(report, movements) {
+    const endpoints = new Set(movements.flatMap(m => [m.from, m.to]));
+    const emitters = new Set(movements.map(m => m.contract));
+    const select = (mapping, allowed) => Object.fromEntries(
+      Object.entries(mapping).filter(([key]) => allowed.has(key))
+    );
+    return {
+      decodedLogs: new Set(movements.map(m => m.entry)).size,
+      stations: select(report.stations, endpoints),
+      contracts: select(report.contracts, emitters),
+      movements: movements.slice()
+    };
+  }
+
+  function notes(report, demo = false, filtered = false) {
     const lines = [
       'Logmetro | ' + (demo ? 'synthetic example' : 'unverified receipt'),
-      'Full decoded map. Raw units, not balances. Addresses and hashes omitted.',
+      (filtered ? 'Filtered map (all matching pages).' : 'Full decoded map.')
+        + ' Raw units, not balances. Addresses and hashes omitted.',
       'Quantities, token IDs and order may still identify the transaction.',
-      report.decodedLogs + '/' + report.logCount + ' logs mapped; ' + report.skipped.length + ' skipped.',
+      filtered ? report.movements.length + (report.movements.length === 1 ? ' matching movement' : ' matching movements')
+        + ' from ' + report.decodedLogs + (report.decodedLogs === 1 ? ' log entry.' : ' log entries.')
+        + ' Other movements and skipped logs omitted.'
+        : report.decodedLogs + '/' + report.logCount + ' logs mapped; ' + report.skipped.length + ' skipped.',
       'A, B, … = endpoints; Ø = zero address; T1, T2, … = emitters; L = entry without an index.',
       ''
     ];
@@ -240,11 +260,11 @@ const Metro = (() => {
       const id = m.tokenId === null ? '' : ' ID ' + m.tokenId;
       lines.push(`${ref(m)} | ${m.layout} ${report.contracts[m.contract]}${id} | ${report.stations[m.from]} -> ${report.stations[m.to]} | ${m.quantity} raw`);
     }
-    for (const issue of report.skipped) lines.push(ref(issue) + ' | skipped: ' + issue.reason);
+    if (!filtered) for (const issue of report.skipped) lines.push(ref(issue) + ' | skipped: ' + issue.reason);
     return lines.join('\n') + '\n';
   }
 
-  return Object.freeze({ LIMITS, ZERO, TOPIC, parse, decode, deltas, paginate, ref, notes });
+  return Object.freeze({ LIMITS, ZERO, TOPIC, parse, decode, deltas, paginate, ref, filteredReport, notes });
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Metro;

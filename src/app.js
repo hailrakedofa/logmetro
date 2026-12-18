@@ -513,6 +513,17 @@
     $('exportDialog').close();
   }
 
+  function updateExportScope() {
+    const filtered = $('exportFiltered').checked;
+    const count = filtered ? state.list.length : state.report.movements.length;
+    $('scope').textContent = (state.demo ? 'Synthetic example · ' : '') + plural(count, 'movement') + (filtered
+      ? ' across all matching pages. Other rows and skipped logs are omitted.'
+      : '. Includes all pages and skipped logs regardless of filters.');
+    $('jsonScope').textContent = filtered
+      ? 'Includes exact quantities and addresses in matching rows. Omits transaction and block hashes. Keep this file private.'
+      : 'Includes full addresses, hashes if present, operator, exact quantities and skipped logs. Keep this file private.';
+  }
+
   $('prev').onclick = () => { pause(); choose(state.cursor - 1); };
   $('next').onclick = () => { pause(); choose(state.cursor + 1); };
   $('play').onclick = play;
@@ -550,19 +561,35 @@
   $('reset').onclick = example;
   $('demo').onclick = () => { $('importDialog').close(); example(); };
   $('export').onclick = () => {
-    const count = state.report.movements.length;
-    $('scope').textContent = (state.demo ? 'Synthetic example' : 'Entire receipt') +
-      ' · ' + plural(count, 'movement') + '. Includes all pages regardless of filters.';
+    const filtered = !!(state.endpoint || state.token || state.focusId !== null);
+    $('exportScope').hidden = !filtered;
+    $('exportFiltered').checked = filtered;
+    $('exportFull').checked = !filtered;
+    $('filteredCount').textContent = plural(state.list.length, 'movement');
+    $('fullCount').textContent = plural(state.report.movements.length, 'movement');
+    updateExportScope();
     show($('exportDialog'));
   };
-  $('downloadNotes').onclick = () => save('logmetro-notes.txt', 'text/plain;charset=utf-8', Metro.notes(state.report, state.demo));
+  $('exportScope').onchange = updateExportScope;
+  $('downloadNotes').onclick = () => {
+    const filtered = $('exportFiltered').checked;
+    const report = filtered ? Metro.filteredReport(state.report, state.list) : state.report;
+    save(filtered ? 'logmetro-filtered-notes.txt' : 'logmetro-notes.txt', 'text/plain;charset=utf-8',
+      Metro.notes(report, state.demo, filtered));
+  };
   $('downloadExample').onclick = () => save('interchange.json', 'application/json', JSON.stringify(EXAMPLE, null, 2) + '\n');
   $('downloadJson').onclick = () => {
-    const output = {
+    const filtered = $('exportFiltered').checked;
+    const output = filtered ? {
+      schema:'logmetro/filtered-1', syntheticExample:state.demo,
+      scope:'Matching movements across all pages; partial, unverified, raw units, not balances.',
+      ...Metro.filteredReport(state.report, state.list)
+    } : {
       schema:'logmetro/1', syntheticExample:state.demo, scope:'All decoded event layouts; unverified, raw units, not balances.',
       ...state.report
     };
-    save('logmetro-report.json', 'application/json', JSON.stringify(output, null, 2) + '\n');
+    save(filtered ? 'logmetro-filtered-report.json' : 'logmetro-report.json', 'application/json',
+      JSON.stringify(output, null, 2) + '\n');
   };
   for (const button of document.querySelectorAll('[data-close]')) {
     button.onclick = () => button.closest('dialog').close();

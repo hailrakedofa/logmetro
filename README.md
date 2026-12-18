@@ -21,7 +21,7 @@ The example is built in. You can disconnect before opening the file. Only the HT
 - **Debug an integration.** Follow arrows from hollow to filled stations. Step through transfers or press play. Each station letter is one sender or recipient. Each T label is an emitting address within this receipt.
 - **Check a batch.** The ERC-1155 batch decoder pairs IDs with quantities in order. `#35.2` means the second item of log 35. The [sample](examples/interchange.json) has eight logs: seven decode to eight movements, and one unrelated event is listed under **1 skipped**.
 - **Investigate a support ticket.** Search for an address, then narrow by contract or follow a single token ID. Raw deltas stay separate by layout, contract and ID. Select a row for full addresses, exact integers and the ERC-1155 operator.
-- **Export the whole report.** TXT notes replace addresses and hashes with local labels. JSON preserves the decoded fields and skip reasons. Both include all pages, regardless of filters. The output is a report, not another input receipt.
+- **Export a trace or the entire report.** With a filter active, export defaults to **Filtered rows** across all matching pages. This leaves out non-matching movements and skipped logs; filtered JSON also omits receipt hashes. Choose **Entire receipt** for the full report and skip reasons. TXT uses local station and token labels instead of addresses. Filtered JSON still includes addresses and exact values for matching rows. Neither format is an input receipt.
 
 ## Limits and privacy
 

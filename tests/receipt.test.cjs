@@ -231,3 +231,39 @@ test('notes omit hashes, addresses, provider errors and unrelated text', () => {
   assert.doesNotMatch(JSON.stringify(r), /not-for-export/);
   assert.match(text, /may still identify/);
 });
+
+test('filtered report retains displayed aliases and only included rows', () => {
+  const r = Metro.decode({ ...example(), transactionHash:word(99), blockHash:word(100) });
+  const chosen = r.movements.filter(m => m.layout === 'ERC-1155' && m.tokenId === '7');
+  const filtered = Metro.filteredReport(r, chosen);
+  assert.deepEqual(Object.keys(filtered), ['decodedLogs', 'stations', 'contracts', 'movements']);
+  assert.deepEqual(filtered.movements.map(Metro.ref), ['#35.1', '#36']);
+  assert.equal(filtered.movements[0].batchSize, 2);
+  assert.equal(filtered.decodedLogs, 2);
+  assert.deepEqual(filtered.contracts, {[chosen[0].contract]:r.contracts[chosen[0].contract]});
+  const endpoints = [...new Set(chosen.flatMap(m => [m.from, m.to]))];
+  assert.deepEqual(filtered.stations, Object.fromEntries(endpoints.map(a => [a, r.stations[a]])));
+  assert.ok(endpoints.length < Object.keys(r.stations).length);
+  assert.equal(filtered.movements[0].operator, chosen[0].operator);
+  assert.equal(r.movements.length, 8);
+  assert.equal(r.skipped.length, 1);
+});
+
+test('several included batch items count as one source entry', () => {
+  const r = Metro.decode(sample);
+  const rows = r.movements.filter(m => m.event === 'TransferBatch');
+  const filtered = Metro.filteredReport(r, rows);
+  assert.equal(filtered.decodedLogs, 1);
+  assert.deepEqual(filtered.movements.map(Metro.ref), ['#35.1', '#35.2']);
+  assert.deepEqual(Metro.filteredReport(r, []), { decodedLogs:0, stations:{}, contracts:{}, movements:[] });
+});
+
+test('filtered notes retain labels and omit skipped or nonmatching movements', () => {
+  const r = Metro.decode({ ...example(), transactionHash:word(99) });
+  const chosen = r.movements.filter(m => m.logIndex === '29' || m.logIndex === '30');
+  const notes = Metro.notes(Metro.filteredReport(r, chosen), false, true);
+  assert.match(notes, /Filtered map \(all matching pages\)/);
+  assert.match(notes, /#29 .* A -> C .*2400 raw/);
+  assert.match(notes, /#30 .* C -> B .*2350 raw/);
+  assert.doesNotMatch(notes, /0x|#31|#32|#35/);
+});

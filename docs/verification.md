@@ -28,6 +28,12 @@ The map preserves receipt order and duplicates within a valid batch. Distinct en
 
 An import error leaves the previous map unchanged. Cancel or fix the input before treating the displayed result as current.
 
+### Export a subset
+
+If a station, contract/layout or token-ID filter is active, the export dialog defaults to all matching rows across pages. The filtered JSON report uses schema `logmetro/filtered-1`. It preserves the screen's aliases only for endpoints and emitters of included movements, and includes a count of distinct source log entries represented. A filtered ERC-1155 batch may contain only some of its rows: original item numbering and batch size are retained. Block/transaction hashes, receipt-level status and totals, unrelated lookup entries and skipped logs are omitted. Included movement fields are unchanged, including addresses and the operator. TXT omits addresses. Neither format guarantees anonymity: amounts, IDs, source positions and ordering can still identify the transaction.
+
+The **Entire receipt** option keeps the existing `logmetro/1` JSON and unfiltered TXT formats.
+
 ### Skip an entry and give a reason
 
 Removed or malformed entries, unsupported signatures, noncanonical event layouts, and empty or individually oversized batches are listed as skipped. They do not affect totals. Some receipts have no supported token events; that is not evidence that nothing changed.

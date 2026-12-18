@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-GMDDSk3NUfRG+Vz2xzCWR6Mlbt3ArBQTfcuM/sK6Qnw='; style-src 'sha256-kv9i2fLKRAyRH3wYo9rGa2YhRQn1mAq1rTuSlfjphYw='; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-cEHJdKpSc0yaTqJJ0D7JsDXFjMLgqIla+IEFda7uYho='; style-src 'sha256-OvfsbmTNVMiDOSCpjsq4mwaPZDuBXxW6DQY+U8+5rls='; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Decode Ethereum receipt logs offline. Map ERC-20, ERC-721 and ERC-1155 transfers and inspect exact raw changes by address.">
 <title>Logmetro · Offline Ethereum transfer map</title>
@@ -182,6 +182,13 @@ textarea { font:14px/1.45 var(--mono); resize:vertical; margin:6px 0 12px; min-h
 #matches { margin-top:14px; max-height:50vh; overflow:auto; padding:4px }
 .searchResult { gap:13px; width:100%; border:none; border-bottom:1px solid var(--line); padding:12px 4px; border-radius:0; text-align:left; justify-content:flex-start }
 .searchResult code { min-width:0; user-select:auto; font-weight:400 }
+#exportScope { margin:16px 0 0; border:0; padding:0; min-width:0 }
+#exportScope legend { font-size:13px; font-weight:700; margin-bottom:6px }
+.scopeChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr)); gap:8px }
+.scopeChoices label { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:9px 10px; cursor:pointer }
+.scopeChoices label:has(:checked) { border-color:#00745b; background:#edf7f2 }
+.scopeChoices input { flex:none; margin:0; accent-color:#00745b }
+.scopeChoices small { display:block; color:var(--quiet); font-weight:400 }
 .exportOption { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; text-align:left; padding:14px; font-weight:400; line-height:1.4 }
 .exportOption strong { font-size:16px }
 #downloadExample { margin-top:12px }
@@ -418,10 +425,17 @@ textarea { font:14px/1.45 var(--mono); resize:vertical; margin:6px 0 12px; min-h
 
 <dialog id="exportDialog" aria-labelledby="exportTitle">
   <div class="dialogHead"><h2 id="exportTitle">Export report</h2><button data-close aria-label="Close export"><svg class="icon"><use href="#i-close"/></svg></button></div>
-  <p id="scope"></p>
+  <fieldset id="exportScope" hidden>
+    <legend>Include in report</legend>
+    <div class="scopeChoices">
+      <label><input type="radio" name="exportScope" id="exportFiltered"><span>Filtered rows <small id="filteredCount"></small></span></label>
+      <label><input type="radio" name="exportScope" id="exportFull" checked><span>Entire receipt <small id="fullCount"></small></span></label>
+    </div>
+  </fieldset>
+  <p id="scope" aria-live="polite"></p>
   <button class="exportOption" id="downloadNotes"><strong>Route notes · TXT</strong><span>Uses station letters and token labels instead of addresses and hashes.</span></button>
   <p class="warn">Not anonymous: amounts, token IDs and order can still identify the receipt.</p>
-  <button class="exportOption" id="downloadJson"><strong>Decoded report · JSON</strong><span>Includes full addresses, hashes if present, operator, exact quantities and skipped logs. Keep this file private.</span></button>
+  <button class="exportOption" id="downloadJson"><strong>Decoded report · JSON</strong><span id="jsonScope"></span></button>
   <button class="plain" id="downloadExample">Save example input · JSON</button>
 </dialog>
 
@@ -673,12 +687,32 @@ const Metro = (() => {
     return (m.logIndex === null ? 'L' + m.entry : '#' + m.logIndex) + (m.item ? '.' + m.item : '');
   }
 
-  function notes(report, demo = false) {
+  // Project only the movements passed by the map's current filters, across pages.
+  // Keep the map's aliases and never copy receipt-level metadata or skipped logs.
+  function filteredReport(report, movements) {
+    const endpoints = new Set(movements.flatMap(m => [m.from, m.to]));
+    const emitters = new Set(movements.map(m => m.contract));
+    const select = (mapping, allowed) => Object.fromEntries(
+      Object.entries(mapping).filter(([key]) => allowed.has(key))
+    );
+    return {
+      decodedLogs: new Set(movements.map(m => m.entry)).size,
+      stations: select(report.stations, endpoints),
+      contracts: select(report.contracts, emitters),
+      movements: movements.slice()
+    };
+  }
+
+  function notes(report, demo = false, filtered = false) {
     const lines = [
       'Logmetro | ' + (demo ? 'synthetic example' : 'unverified receipt'),
-      'Full decoded map. Raw units, not balances. Addresses and hashes omitted.',
+      (filtered ? 'Filtered map (all matching pages).' : 'Full decoded map.')
+        + ' Raw units, not balances. Addresses and hashes omitted.',
       'Quantities, token IDs and order may still identify the transaction.',
-      report.decodedLogs + '/' + report.logCount + ' logs mapped; ' + report.skipped.length + ' skipped.',
+      filtered ? report.movements.length + (report.movements.length === 1 ? ' matching movement' : ' matching movements')
+        + ' from ' + report.decodedLogs + (report.decodedLogs === 1 ? ' log entry.' : ' log entries.')
+        + ' Other movements and skipped logs omitted.'
+        : report.decodedLogs + '/' + report.logCount + ' logs mapped; ' + report.skipped.length + ' skipped.',
       'A, B, … = endpoints; Ø = zero address; T1, T2, … = emitters; L = entry without an index.',
       ''
     ];
@@ -686,11 +720,11 @@ const Metro = (() => {
       const id = m.tokenId === null ? '' : ' ID ' + m.tokenId;
       lines.push(`${ref(m)} | ${m.layout} ${report.contracts[m.contract]}${id} | ${report.stations[m.from]} -> ${report.stations[m.to]} | ${m.quantity} raw`);
     }
-    for (const issue of report.skipped) lines.push(ref(issue) + ' | skipped: ' + issue.reason);
+    if (!filtered) for (const issue of report.skipped) lines.push(ref(issue) + ' | skipped: ' + issue.reason);
     return lines.join('\n') + '\n';
   }
 
-  return Object.freeze({ LIMITS, ZERO, TOPIC, parse, decode, deltas, paginate, ref, notes });
+  return Object.freeze({ LIMITS, ZERO, TOPIC, parse, decode, deltas, paginate, ref, filteredReport, notes });
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Metro;
@@ -1211,6 +1245,17 @@ const EXAMPLE = {"jsonrpc":"2.0","id":1,"result":{"status":"0x1","logs":[{"logIn
     $('exportDialog').close();
   }
 
+  function updateExportScope() {
+    const filtered = $('exportFiltered').checked;
+    const count = filtered ? state.list.length : state.report.movements.length;
+    $('scope').textContent = (state.demo ? 'Synthetic example · ' : '') + plural(count, 'movement') + (filtered
+      ? ' across all matching pages. Other rows and skipped logs are omitted.'
+      : '. Includes all pages and skipped logs regardless of filters.');
+    $('jsonScope').textContent = filtered
+      ? 'Includes exact quantities and addresses in matching rows. Omits transaction and block hashes. Keep this file private.'
+      : 'Includes full addresses, hashes if present, operator, exact quantities and skipped logs. Keep this file private.';
+  }
+
   $('prev').onclick = () => { pause(); choose(state.cursor - 1); };
   $('next').onclick = () => { pause(); choose(state.cursor + 1); };
   $('play').onclick = play;
@@ -1248,19 +1293,35 @@ const EXAMPLE = {"jsonrpc":"2.0","id":1,"result":{"status":"0x1","logs":[{"logIn
   $('reset').onclick = example;
   $('demo').onclick = () => { $('importDialog').close(); example(); };
   $('export').onclick = () => {
-    const count = state.report.movements.length;
-    $('scope').textContent = (state.demo ? 'Synthetic example' : 'Entire receipt') +
-      ' · ' + plural(count, 'movement') + '. Includes all pages regardless of filters.';
+    const filtered = !!(state.endpoint || state.token || state.focusId !== null);
+    $('exportScope').hidden = !filtered;
+    $('exportFiltered').checked = filtered;
+    $('exportFull').checked = !filtered;
+    $('filteredCount').textContent = plural(state.list.length, 'movement');
+    $('fullCount').textContent = plural(state.report.movements.length, 'movement');
+    updateExportScope();
     show($('exportDialog'));
   };
-  $('downloadNotes').onclick = () => save('logmetro-notes.txt', 'text/plain;charset=utf-8', Metro.notes(state.report, state.demo));
+  $('exportScope').onchange = updateExportScope;
+  $('downloadNotes').onclick = () => {
+    const filtered = $('exportFiltered').checked;
+    const report = filtered ? Metro.filteredReport(state.report, state.list) : state.report;
+    save(filtered ? 'logmetro-filtered-notes.txt' : 'logmetro-notes.txt', 'text/plain;charset=utf-8',
+      Metro.notes(report, state.demo, filtered));
+  };
   $('downloadExample').onclick = () => save('interchange.json', 'application/json', JSON.stringify(EXAMPLE, null, 2) + '\n');
   $('downloadJson').onclick = () => {
-    const output = {
+    const filtered = $('exportFiltered').checked;
+    const output = filtered ? {
+      schema:'logmetro/filtered-1', syntheticExample:state.demo,
+      scope:'Matching movements across all pages; partial, unverified, raw units, not balances.',
+      ...Metro.filteredReport(state.report, state.list)
+    } : {
       schema:'logmetro/1', syntheticExample:state.demo, scope:'All decoded event layouts; unverified, raw units, not balances.',
       ...state.report
     };
-    save('logmetro-report.json', 'application/json', JSON.stringify(output, null, 2) + '\n');
+    save(filtered ? 'logmetro-filtered-report.json' : 'logmetro-report.json', 'application/json',
+      JSON.stringify(output, null, 2) + '\n');
   };
   for (const button of document.querySelectorAll('[data-close]')) {
     button.onclick = () => button.closest('dialog').close();

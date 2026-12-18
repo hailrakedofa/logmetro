@@ -80,9 +80,11 @@ async function layout(page, width, name) {
   layouts++;
 }
 
-async function download(page, selector) {
+async function download(page, selector, scope, name) {
   await page.click('#export');
+  if (scope === 'full') await page.locator('#exportFull').check();
   const [file] = await Promise.all([page.waitForEvent('download'), page.click(selector)]);
+  if (name) equal(file.suggestedFilename(), name);
   const text = fs.readFileSync(await file.path(), 'utf8');
   await file.delete();
   return text;
@@ -119,6 +121,31 @@ async function run(browser) {
   equal(await $('.route').count(), 2);
   equal(await text('#visible'), '2 of 8');
   await audit(page,'address delta');
+  await click('#export');
+  equal(await $('#exportFiltered').isChecked(),true);
+  equal(await text('#filteredCount'),'2 movements');
+  equal(await text('#fullCount'),'8 movements');
+  equal((await text('#scope')).includes('all matching pages'),true);
+  equal((await text('#jsonScope')).includes('Omits transaction and block hashes'),true);
+  await $('#exportFiltered').focus();
+  await page.keyboard.press('ArrowRight');
+  equal(await $('#exportFull').isChecked(),true);
+  equal((await text('#scope')).includes('8 movements'),true);
+  await audit(page,'filtered export dialog');
+  await layout(page,320,'export scope');
+  await layout(page,1440,'export scope');
+  await escape();
+  const routeNotes = await download(page,'#downloadNotes',undefined,'logmetro-filtered-notes.txt');
+  equal(routeNotes.includes('Filtered map'),true);
+  equal(routeNotes.split('\n').filter(l => l.startsWith('#')).map(l => l.split(' ')[0]),['#29','#30']);
+  equal(/0x/.test(routeNotes),false);
+  const stationReport = JSON.parse(await download(page,'#downloadJson',undefined,'logmetro-filtered-report.json'));
+  equal(stationReport.schema,'logmetro/filtered-1');
+  equal(stationReport.decodedLogs,2);
+  equal(stationReport.movements.map(m => m.quantity),['2400','2350']);
+  equal(Object.values(stationReport.stations),['A','B','C']);
+  equal(Object.values(stationReport.contracts),['T1']);
+  equal(Object.hasOwn(stationReport,'skipped'),false);
   await click('#clear');
 
   await click('#next');
@@ -150,6 +177,11 @@ async function run(browser) {
   equal(await text('#net .netRow strong'), '+2');
   equal(await text('#net .netRow p'), '3 in − 1 out');
   await audit(page,'traced token');
+  const tokenSlice = JSON.parse(await download(page,'#downloadJson'));
+  equal(tokenSlice.movements.map(m => [m.logIndex,m.item ?? null,m.batchSize ?? null,m.tokenId]),
+    [['35',1,2,'7'],['36',null,null,'7']]);
+  equal(tokenSlice.movements.every(m => m.operator !== null),true);
+  equal(Object.values(tokenSlice.contracts),['T3']);
   await click('#idFilter');
   equal(await $('.route').count(), 3);
   equal(await $('#net .netRow').count(), 2);
@@ -159,10 +191,13 @@ async function run(browser) {
   equal(await $('#play').isDisabled(), true);
   equal(await text('#detail .big'), '1');
   equal(await $('.ticketMeta code').allInnerTexts(), [sample.result.logs[5].address, '42','1']);
-  const notes = await download(page,'#downloadNotes');
+  const nftSlice = JSON.parse(await download(page,'#downloadJson'));
+  equal(nftSlice.movements.map(m => [m.layout,m.tokenId]),[['ERC-721','42']]);
+  const notes = await download(page,'#downloadNotes','full','logmetro-notes.txt');
   equal(/0x/.test(notes), false);
   equal(notes.includes('#35.2'), true);
-  const decoded = JSON.parse(await download(page,'#downloadJson'));
+  const decoded = JSON.parse(await download(page,'#downloadJson','full','logmetro-report.json'));
+  equal(decoded.schema,'logmetro/1');
   equal(decoded.movements.length, 8);
   equal(decoded.syntheticExample, true);
   equal(decoded.movements[5].tokenId, '7');
@@ -210,7 +245,9 @@ async function run(browser) {
   await $('#file').setInputFiles({ name:'invalid.json', mimeType:'application/json', buffer:Buffer.from([0xff,0xfe]) });
   await page.waitForFunction(() => document.querySelector('#error').textContent.includes('UTF-8'));
   await $('#file').setInputFiles(path.resolve('examples/interchange.json'));
-  await page.waitForFunction(() => !document.querySelector('#importDialog').open);
+  // The native dialog closes before its asynchronous close handler clears the controls.
+  await page.waitForFunction(() => !document.querySelector('#importDialog').open &&
+    !document.querySelector('#input').value && !document.querySelector('#file').value);
   equal(await text('#sourceLabel'),'LOCAL RECEIPT');
   equal(await $('#input').inputValue(),'');
   equal(await $('#file').inputValue(),'');
@@ -238,12 +275,19 @@ async function run(browser) {
   await click('#pageBack');
   equal(await text('#pageCount'),'2 / 3');
   await audit(page,'pagination');
+  await $('.stations button').first().click();
+  await click('#pageForward');
+  equal(await text('#pageCount'),'2 / 3');
+  const allPages = JSON.parse(await download(page,'#downloadJson'));
+  equal(allPages.movements.map(m => m.logIndex),Array.from({length:17},(_,i) => String(i)));
+  equal(await text('#pageCount'),'2 / 3');
 
   const big = 2n ** 256n - 1n;
   const log = one(example().logs[0],big);
   log.data = word(big);
   log.topics[2] = log.topics[1];
-  await enter({ logs:[log], transactionHash:hash, extra:'not-for-export' });
+  const block = '0x' + 'de'.repeat(32);
+  await enter({ logs:[log], transactionHash:hash, blockHash:block, extra:'not-for-export' });
   await $('.stations button').first().click();
   equal(await text('#net .netRow strong'), '0');
   equal(await text('#detail .big'), big.toLocaleString('en-US'));
@@ -254,9 +298,15 @@ async function run(browser) {
   await click('#meta');
   equal(await $('#infoBody code').first().innerText(), hash);
   await escape();
-  const report = await download(page,'#downloadJson');
+  const finiteSlice = JSON.parse(await download(page,'#downloadJson'));
+  equal(finiteSlice.movements[0].quantity,String(big));
+  equal(Object.hasOwn(finiteSlice,'transactionHash'),false);
+  equal(Object.hasOwn(finiteSlice,'blockHash'),false);
+  equal(Object.hasOwn(finiteSlice,'statusReported'),false);
+  const report = await download(page,'#downloadJson','full');
   equal(report.includes('not-for-export'),false);
   equal(JSON.parse(report).transactionHash,hash);
+  equal(JSON.parse(report).blockHash,block);
   equal(JSON.parse(report).syntheticExample,false);
   equal((await download(page,'#downloadNotes')).includes(hash),false);
 
@@ -291,6 +341,12 @@ async function run(browser) {
   await phone.tap('.follow');
   equal(await phone.locator('.route').count(),2);
   await audit(phone,'touch filtered');
+  await phone.tap('#export');
+  equal(await phone.locator('#exportFiltered').isChecked(),true);
+  await phone.locator('label').filter({has:phone.locator('#exportFull')}).tap();
+  equal(await phone.locator('#exportFull').isChecked(),true);
+  await audit(phone,'touch export scope');
+  await phone.tap('[aria-label="Close export"]');
   await phone.tap('#open');
   await audit(phone,'touch import');
   await phone.tap('#demo');

@@ -173,6 +173,13 @@ textarea { font:14px/1.45 var(--mono); resize:vertical; margin:6px 0 12px; min-h
 #matches { margin-top:14px; max-height:50vh; overflow:auto; padding:4px }
 .searchResult { gap:13px; width:100%; border:none; border-bottom:1px solid var(--line); padding:12px 4px; border-radius:0; text-align:left; justify-content:flex-start }
 .searchResult code { min-width:0; user-select:auto; font-weight:400 }
+#exportScope { margin:16px 0 0; border:0; padding:0; min-width:0 }
+#exportScope legend { font-size:13px; font-weight:700; margin-bottom:6px }
+.scopeChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr)); gap:8px }
+.scopeChoices label { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:9px 10px; cursor:pointer }
+.scopeChoices label:has(:checked) { border-color:#00745b; background:#edf7f2 }
+.scopeChoices input { flex:none; margin:0; accent-color:#00745b }
+.scopeChoices small { display:block; color:var(--quiet); font-weight:400 }
 .exportOption { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; text-align:left; padding:14px; font-weight:400; line-height:1.4 }
 .exportOption strong { font-size:16px }
 #downloadExample { margin-top:12px }

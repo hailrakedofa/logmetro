@@ -121,10 +121,17 @@
 
 <dialog id="exportDialog" aria-labelledby="exportTitle">
   <div class="dialogHead"><h2 id="exportTitle">Export report</h2><button data-close aria-label="Close export"><svg class="icon"><use href="#i-close"/></svg></button></div>
-  <p id="scope"></p>
+  <fieldset id="exportScope" hidden>
+    <legend>Include in report</legend>
+    <div class="scopeChoices">
+      <label><input type="radio" name="exportScope" id="exportFiltered"><span>Filtered rows <small id="filteredCount"></small></span></label>
+      <label><input type="radio" name="exportScope" id="exportFull" checked><span>Entire receipt <small id="fullCount"></small></span></label>
+    </div>
+  </fieldset>
+  <p id="scope" aria-live="polite"></p>
   <button class="exportOption" id="downloadNotes"><strong>Route notes · TXT</strong><span>Uses station letters and token labels instead of addresses and hashes.</span></button>
   <p class="warn">Not anonymous: amounts, token IDs and order can still identify the receipt.</p>
-  <button class="exportOption" id="downloadJson"><strong>Decoded report · JSON</strong><span>Includes full addresses, hashes if present, operator, exact quantities and skipped logs. Keep this file private.</span></button>
+  <button class="exportOption" id="downloadJson"><strong>Decoded report · JSON</strong><span id="jsonScope"></span></button>
   <button class="plain" id="downloadExample">Save example input · JSON</button>
 </dialog>
 

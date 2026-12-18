@@ -245,7 +245,9 @@ async function run(browser) {
   await $('#file').setInputFiles({ name:'invalid.json', mimeType:'application/json', buffer:Buffer.from([0xff,0xfe]) });
   await page.waitForFunction(() => document.querySelector('#error').textContent.includes('UTF-8'));
   await $('#file').setInputFiles(path.resolve('examples/interchange.json'));
-  await page.waitForFunction(() => !document.querySelector('#importDialog').open);
+  // The native dialog closes before its asynchronous close handler clears the controls.
+  await page.waitForFunction(() => !document.querySelector('#importDialog').open &&
+    !document.querySelector('#input').value && !document.querySelector('#file').value);
   equal(await text('#sourceLabel'),'LOCAL RECEIPT');
   equal(await $('#input').inputValue(),'');
   equal(await $('#file').inputValue(),'');
